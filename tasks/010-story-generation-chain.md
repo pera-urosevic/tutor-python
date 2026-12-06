@@ -1,4 +1,4 @@
-# Add story generation chain
+# Add story generation chain [DONE]
 
 ## Description
 
@@ -10,9 +10,9 @@ Add `generate_story(settings, topic=None)` to `app/chains.py`: build a prompt fo
 
 ## Checklist
 
-- [ ] Write a prompt requesting a short story plus one `WordGloss` per word, using `target_lang` and `native_lang`
-- [ ] Compose `prompt | build_chat_model(settings).with_structured_output(StoryPayload)`
-- [ ] Invoke the chain and return the parsed `StoryPayload`
+- [x] Write a prompt requesting a short story plus one `WordGloss` per word, using `target_lang` and `native_lang`
+- [x] Compose `prompt | build_chat_model(settings).with_structured_output(StoryPayload)`
+- [x] Invoke the chain and return the parsed `StoryPayload`
 
 ## Verification
 
@@ -23,3 +23,5 @@ Add `generate_story(settings, topic=None)` to `app/chains.py`: build a prompt fo
 ## Notes
 
 Requires tasks 002, 003, and 009. Let exceptions bubble up; the UI handles them in a later task. Run the project checks before completion.
+
+- Items 1-3: added `STORY_PROMPT` (`ChatPromptTemplate`, story in `{target_lang}`, per-word glosses in `{native_lang}`, optional `{topic}`) and `generate_story(settings, topic=None)` in `app/chains.py`, composing `STORY_PROMPT | build_chat_model(settings).with_structured_output(StoryPayload)`, invoking it, and returning `StoryPayload.model_validate(result)`. Checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright .` → all pass (0 errors, 0 warnings). Manual: `TUTOR_CHAT_MODEL=openai:Gemma4 uv run python -c '... generate_story(load_config(), topic="a cat at the market") ...'` against the local server → title `Milo en el Mercado`, `es`/`en`, 6 sentences with glosses. Note: the default `chat_model` (`openai:gemma4`) is rejected by the local llama-swap server (`no router for requested model`); the server exposes `Gemma4`, so the env override was used for verification.
