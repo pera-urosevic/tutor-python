@@ -1,0 +1,142 @@
+# Tutor TUI
+
+## Core Stack
+
+- **TUI:** **Textual** — keyboard-only interaction (no mouse handlers), async workers so LLM/audio work never blocks the UI.
+- **LLM orchestration:** **LangChain** with Pydantic structured output. `with_structured_output(...)` on the chat model for plain chains; `create_agent(response_format=...)` if an agent is used. Local-first: the chat model points at a local OpenAI-compatible server via `langchain-openai`, configured with `OPENAI_BASE_URL` and `OPENAI_API_KEY`.
+- **Storage:** **SQLite** for stories, glosses, and audio cache metadata.
+- **Audio:** **Piper** (local TTS, invoked as the `piper` CLI) + **sounddevice** for playback; **mpv** as fallback. No online TTS.
+
+---
+
+## Architecture & Data Flow
+
+### 1. Story & Metadata Generation (LangChain)
+
+The LLM returns the story and per-sentence glosses in one typed payload:
+
+```python
+from pydantic import BaseModel
+
+
+class WordGloss(BaseModel):
+	surface: str
+	lemma: str
+	translation: str
+	pos: str
+	pronunciation: str | None = None
+
+
+class SentencePayload(BaseModel):
+	text: str
+	glosses: list[WordGloss]
+
+
+class StoryPayload(BaseModel):
+	title: str
+	target_lang: str
+	native_lang: str
+	sentences: list[SentencePayload]
+```
+
+- Glosses are matched per sentence by normalized surface form (`lower()`, punctuation stripped), not through a global `dict[str, WordGloss]`: the same surface may carry different meanings in different sentences, and punctuation-attached tokens must still match.
+- The reader tokenizes `text` itself; it never assumes the LLM's tokenization matches its own.
+- On a miss (unmapped inflection, punctuation, homograph), the fallback runs a contextual lookup with the full sentence: `prompt | chat_model.with_structured_output(WordGloss)`.
+- Plain chains have no built-in retry for malformed structured output, so the fallback wraps the call in `try/except` with one retry, then reports failure in the UI instead of crashing.
+- Results are cached in SQLite keyed by `(target_lang, native_lang, normalized_token, hash(sentence_context))`.
+
+### 2. Interactive TUI Rendering (Textual)
+
+- **Main pane:** story text rendered as selectable word spans. No mouse bindings and no `@click` links.
+- **Cursor:** `left`/`right` arrows (also `n`/`p`) move word by word; `Enter` pronounces the selected word and triggers a gloss lookup if it is missing.
+- **Other keys:** `s` reads the current sentence, `Tab` focuses the inspector, `q` quits.
+- **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation` from memory. It is updated only via messages posted from workers.
+- Word highlighting is driven by a reactive cursor index so the reader and inspector stay in sync.
+
+### 3. Audio Pipeline
+
+- **Fully offline:** Piper synthesizes WAV locally; `sounddevice` plays it. If PortAudio is unavailable, fall back to `mpv` when installed; otherwise disable audio with a visible notice.
+- **On demand + prefetch:** on selection, look up the cache key; if missing, synthesize in the background and prefetch the next sentence while the user reads.
+- **Cache:** `~/.cache/tutor/audio/<sha256(text|voice|engine)>.wav`. Hashing avoids collisions from punctuation, case, slashes, and homographs, and includes the voice because changing voice changes the audio.
+- **Worker:** `@work(thread=True, exclusive=True)` so rapid navigation cancels stale work instead of stacking playback. Thread workers never touch widgets directly; UI updates go through `call_from_thread` or `post_message`.
+
+### 4. Persistence (SQLite)
+
+```sql
+CREATE TABLE stories (
+	id INTEGER PRIMARY KEY,
+	title TEXT NOT NULL,
+	target_lang TEXT NOT NULL,
+	native_lang TEXT NOT NULL,
+	payload_json TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE glosses (
+	target_lang TEXT NOT NULL,
+	native_lang TEXT NOT NULL,
+	token TEXT NOT NULL,
+	context_hash TEXT NOT NULL,
+	lemma TEXT NOT NULL,
+	translation TEXT NOT NULL,
+	pos TEXT NOT NULL,
+	PRIMARY KEY (target_lang, native_lang, token, context_hash)
+);
+
+CREATE TABLE audio (
+	cache_key TEXT PRIMARY KEY,
+	path TEXT NOT NULL,
+	text TEXT NOT NULL,
+	voice TEXT NOT NULL,
+	engine TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+```
+
+Migrations are a `PRAGMA user_version` check at startup.
+
+### 5. Configuration
+
+- `~/.config/tutor/config.toml`, overridable by `TUTOR_*` environment variables.
+- Keys: `target_lang`, `native_lang`, `chat_model`, `base_url`, `piper_model`, `piper_voice`, `db_path`, `cache_dir`.
+- Secrets (only if a hosted model is ever configured) come from environment variables and are never stored in the config file.
+
+### 6. Error Handling
+
+- LLM failure → toast + inspector shows the error and a retry hint; the app keeps running.
+- TTS/playback failure → toast; navigation continues.
+- Missing Piper model or audio backend → start in silent mode with a clear status message.
+- SQLite errors are logged; a corrupt cache can be deleted and rebuilt.
+
+---
+
+## Module Layout
+
+```text
+app/
+├── __init__.py
+├── __main__.py      # python -m app
+├── main.py          # Textual App, screens, keybindings
+├── config.py        # TOML + env configuration
+├── chains.py        # LangChain story generator & fallback word translator
+├── schemas.py       # Pydantic models for structured LLM output
+├── audio.py         # Piper synthesis & non-blocking playback
+├── db.py            # SQLite persistence (stories, glosses, audio cache)
+└── widgets/
+    ├── __init__.py
+    ├── reader.py    # Keyboard-selectable story view
+    └── inspector.py # Translation & grammar side panel
+```
+
+## Dependencies & Entry Point
+
+- `pyproject.toml` dependencies: `textual`, `langchain`, `langchain-core`, `langchain-openai` (default provider), `pydantic`, `sounddevice`, `numpy`.
+- `[project.scripts]` → `tutor = "app.main:main"` (plus `python -m app` via `__main__.py`).
+- Piper is an external binary with a downloaded voice model; `sounddevice` needs PortAudio. Both are documented as system prerequisites so the app stays fully offline after setup.
+- `requires-python = ">=3.15"` stays as configured.
+
+## Relevant Links
+
+- [LangChain Structured Output Docs](https://docs.langchain.com/oss/python/langchain/structured-output)
+- [Textual TUI Framework](https://textual.textualize.io/)
+- [Piper TTS](https://github.com/rhasspy/piper)
