@@ -97,6 +97,8 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 
 `Database.save_story(story)` stores `StoryPayload.model_dump_json()` with the title, both languages, and a UTC timestamp; `Database.latest_story()` returns the newest row as `StoryPayload | None`, so a generated story can be reloaded on the next launch.
 
+`Database.put_gloss(target_lang, native_lang, token, context_hash, gloss)` upserts a `WordGloss` into the `glosses` table (`INSERT OR REPLACE`); `Database.get_gloss(...)` returns the cached `WordGloss | None` for the same key, so a fallback contextual lookup is not repeated for the same word in the same sentence context. The surface is reconstructed from the token and `pronunciation` is not persisted (there is no column for it).
+
 ### 5. Configuration
 
 - `~/.config/tutor/config.toml`, overridable by `TUTOR_*` environment variables.

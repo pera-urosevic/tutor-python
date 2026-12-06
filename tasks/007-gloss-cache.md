@@ -1,4 +1,4 @@
-# Cache gloss lookups
+# Cache gloss lookups [DONE]
 
 ## Description
 
@@ -10,9 +10,9 @@ Add `get_gloss(...)` and `put_gloss(...)` to `Database` keyed by `(target_lang, 
 
 ## Checklist
 
-- [ ] Add `put_gloss(...)` using `INSERT OR REPLACE`
-- [ ] Add `get_gloss(...)` returning `WordGloss | None`
-- [ ] Round-trip a gloss and confirm a different context hash misses
+- [x] Add `put_gloss(...)` using `INSERT OR REPLACE`
+- [x] Add `get_gloss(...)` returning `WordGloss | None`
+- [x] Round-trip a gloss and confirm a different context hash misses
 
 ## Verification
 
@@ -23,3 +23,7 @@ Add `get_gloss(...)` and `put_gloss(...)` to `Database` keyed by `(target_lang, 
 ## Notes
 
 Store the gloss fields in their own columns per PLAN.md, not as JSON. Run the project checks before completion.
+
+- Added `put_gloss(...)` to `app/db.py` (`INSERT OR REPLACE` into `glosses`, then commit); verify: put-only round-trip with a replaced row via `.venv/bin/python3` → exit 0; `ruff check`, `ruff format --check`, `pyright --pythonpath .venv/bin/python3` → clean.
+- Added `get_gloss(...)` to `app/db.py` (SELECT by the 4-column key, `WordGloss | None`, `surface=token`); verify: task command via `.venv/bin/python3` → exit 0; `ruff check`, `ruff format --check`, `pyright --pythonpath .venv/bin/python3` → clean.
+- Round-trip re-verified (same context hash hits, different hash misses) via the task command → exit 0; project checks clean.

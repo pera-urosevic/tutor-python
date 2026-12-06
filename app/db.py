@@ -2,7 +2,7 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.schemas import StoryPayload
+from app.schemas import StoryPayload, WordGloss
 
 _SCHEMA = """
 CREATE TABLE stories (
@@ -71,3 +71,43 @@ class Database:
 		if row is None:
 			return None
 		return StoryPayload.model_validate_json(row[0])
+
+	def put_gloss(
+		self,
+		target_lang: str,
+		native_lang: str,
+		token: str,
+		context_hash: str,
+		gloss: WordGloss,
+	) -> None:
+		self.connection.execute(
+			"INSERT OR REPLACE INTO glosses"
+			" (target_lang, native_lang, token, context_hash, lemma, translation, pos)"
+			" VALUES (?, ?, ?, ?, ?, ?, ?)",
+			(
+				target_lang,
+				native_lang,
+				token,
+				context_hash,
+				gloss.lemma,
+				gloss.translation,
+				gloss.pos,
+			),
+		)
+		self.connection.commit()
+
+	def get_gloss(
+		self,
+		target_lang: str,
+		native_lang: str,
+		token: str,
+		context_hash: str,
+	) -> WordGloss | None:
+		row: tuple[str, str, str] | None = self.connection.execute(
+			"SELECT lemma, translation, pos FROM glosses"
+			" WHERE target_lang = ? AND native_lang = ? AND token = ? AND context_hash = ?",
+			(target_lang, native_lang, token, context_hash),
+		).fetchone()
+		if row is None:
+			return None
+		return WordGloss(surface=token, lemma=row[0], translation=row[1], pos=row[2])
