@@ -93,7 +93,7 @@ CREATE TABLE audio (
 );
 ```
 
-Migrations are a `PRAGMA user_version` check at startup.
+Migrations are a `PRAGMA user_version` check when the database opens: version 0 creates the tables and sets it to 1.
 
 ### 5. Configuration
 
