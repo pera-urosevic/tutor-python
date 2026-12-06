@@ -111,3 +111,28 @@ class Database:
 		if row is None:
 			return None
 		return WordGloss(surface=token, lemma=row[0], translation=row[1], pos=row[2])
+
+	def put_audio(
+		self,
+		cache_key: str,
+		path: str,
+		text: str,
+		voice: str,
+		engine: str,
+	) -> None:
+		self.connection.execute(
+			"INSERT OR REPLACE INTO audio"
+			" (cache_key, path, text, voice, engine, created_at)"
+			" VALUES (?, ?, ?, ?, ?, ?)",
+			(cache_key, path, text, voice, engine, datetime.now(UTC).isoformat()),
+		)
+		self.connection.commit()
+
+	def get_audio_path(self, cache_key: str) -> str | None:
+		row: tuple[str] | None = self.connection.execute(
+			"SELECT path FROM audio WHERE cache_key = ?",
+			(cache_key,),
+		).fetchone()
+		if row is None:
+			return None
+		return row[0]

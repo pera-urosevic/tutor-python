@@ -99,6 +99,8 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 
 `Database.put_gloss(target_lang, native_lang, token, context_hash, gloss)` upserts a `WordGloss` into the `glosses` table (`INSERT OR REPLACE`); `Database.get_gloss(...)` returns the cached `WordGloss | None` for the same key, so a fallback contextual lookup is not repeated for the same word in the same sentence context. The surface is reconstructed from the token and `pronunciation` is not persisted (there is no column for it).
 
+`Database.put_audio(cache_key, path, text, voice, engine)` upserts synthesized-audio metadata into the `audio` table (`INSERT OR REPLACE`); `Database.get_audio_path(cache_key)` returns the cached file path as `str | None`, so the same text/voice/engine audio is reused across sessions. Only the path and metadata are stored, never the audio blob.
+
 ### 5. Configuration
 
 - `~/.config/tutor/config.toml`, overridable by `TUTOR_*` environment variables.
