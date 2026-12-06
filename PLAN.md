@@ -99,6 +99,9 @@ Migrations are a `PRAGMA user_version` check at startup.
 
 - `~/.config/tutor/config.toml`, overridable by `TUTOR_*` environment variables.
 - Keys: `target_lang`, `native_lang`, `chat_model`, `base_url`, `piper_model`, `piper_voice`, `db_path`, `cache_dir`.
+- Precedence: `Settings` defaults → TOML file → `TUTOR_<KEY>` environment variables (e.g. `TUTOR_TARGET_LANG`).
+- `~` is expanded in the path fields (`piper_model`, `db_path`, `cache_dir`) after merging.
+- `chat_model` defaults to `openai:gemma4`; `base_url` defaults to `OPENAI_BASE_URL`.
 - Secrets (only if a hosted model is ever configured) come from environment variables and are never stored in the config file.
 
 ### 6. Error Handling
