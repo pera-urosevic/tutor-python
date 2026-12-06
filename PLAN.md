@@ -123,6 +123,7 @@ app/
 ├── config.py        # TOML + env configuration
 ├── chains.py        # LangChain story generator & fallback word translator
 ├── schemas.py       # Pydantic models for structured LLM output
+├── text.py          # Tokenization & normalization helpers
 ├── audio.py         # Piper synthesis & non-blocking playback
 ├── db.py            # SQLite persistence (stories, glosses, audio cache)
 └── widgets/
