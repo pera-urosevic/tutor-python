@@ -39,7 +39,7 @@ class StoryPayload(BaseModel):
 	sentences: list[SentencePayload]
 ```
 
-- Glosses are matched per sentence by normalized surface form (`lower()`, punctuation stripped), not through a global `dict[str, WordGloss]`: the same surface may carry different meanings in different sentences, and punctuation-attached tokens must still match.
+- Glosses are matched per sentence by normalized surface form (`WordGloss.normalized_surface`: `lower()`, surrounding punctuation stripped with `string.punctuation`), not through a global `dict[str, WordGloss]`: the same surface may carry different meanings in different sentences, and punctuation-attached tokens must still match.
 - The reader tokenizes `text` itself; it never assumes the LLM's tokenization matches its own.
 - On a miss (unmapped inflection, punctuation, homograph), the fallback runs a contextual lookup with the full sentence: `prompt | chat_model.with_structured_output(WordGloss)`.
 - Plain chains have no built-in retry for malformed structured output, so the fallback wraps the call in `try/except` with one retry, then reports failure in the UI instead of crashing.

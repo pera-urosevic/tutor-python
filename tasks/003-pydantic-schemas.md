@@ -1,4 +1,4 @@
-# Add Pydantic schemas
+# Add Pydantic schemas [DONE]
 
 ## Description
 
@@ -10,11 +10,11 @@ Add `app/schemas.py` with the `WordGloss`, `SentencePayload`, and `StoryPayload`
 
 ## Checklist
 
-- [ ] Define `WordGloss` with `surface`, `lemma`, `translation`, `pos`, and optional `pronunciation`
-- [ ] Define `SentencePayload` with `text` and `glosses`
-- [ ] Define `StoryPayload` with `title`, `target_lang`, `native_lang`, and `sentences`
-- [ ] Add `WordGloss.normalized_surface` returning the lowercased, punctuation-stripped surface
-- [ ] Validate a sample payload
+- [x] Define `WordGloss` with `surface`, `lemma`, `translation`, `pos`, and optional `pronunciation`
+- [x] Define `SentencePayload` with `text` and `glosses`
+- [x] Define `StoryPayload` with `title`, `target_lang`, `native_lang`, and `sentences`
+- [x] Add `WordGloss.normalized_surface` returning the lowercased, punctuation-stripped surface
+- [x] Validate a sample payload
 
 ## Verification
 
@@ -25,3 +25,9 @@ Add `app/schemas.py` with the `WordGloss`, `SentencePayload`, and `StoryPayload`
 ## Notes
 
 Keep the field names exactly as in PLAN.md. Do not add tokenizer logic here beyond `normalized_surface`. Run the project checks before completion.
+
+- Created `app/schemas.py` with `WordGloss`; `uv run python -c "from app.schemas import WordGloss; ..."` → exit 0; `ruff check .` and `ruff format --check .` pass (pyright not installed).
+- Added `SentencePayload` (text, glosses) to `app/schemas.py`; `uv run python -c "from app.schemas import SentencePayload; ..."` → exit 0; ruff checks pass.
+- Added `StoryPayload` (title, target_lang, native_lang, sentences) to `app/schemas.py`; `uv run python -c "from app.schemas import StoryPayload; ..."` → exit 0; ruff checks pass.
+- Added `WordGloss.normalized_surface` (lower + `strip(string.punctuation)`); `uv run python -c "from app.schemas import WordGloss; ..."` → exit 0; ruff checks pass.
+- Validated a sample `StoryPayload`; `uv run python -c "...; assert s.sentences[0].glosses[0].normalized_surface == 'hola'"` → exit 0; ruff checks pass. All items complete.

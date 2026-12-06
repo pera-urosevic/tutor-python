@@ -1,0 +1,27 @@
+import string
+
+from pydantic import BaseModel
+
+
+class WordGloss(BaseModel):
+	surface: str
+	lemma: str
+	translation: str
+	pos: str
+	pronunciation: str | None = None
+
+	@property
+	def normalized_surface(self) -> str:
+		return self.surface.lower().strip(string.punctuation)
+
+
+class SentencePayload(BaseModel):
+	text: str
+	glosses: list[WordGloss]
+
+
+class StoryPayload(BaseModel):
+	title: str
+	target_lang: str
+	native_lang: str
+	sentences: list[SentencePayload]
