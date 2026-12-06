@@ -1,5 +1,8 @@
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
+
+from app.schemas import StoryPayload
 
 _SCHEMA = """
 CREATE TABLE stories (
@@ -46,3 +49,25 @@ class Database:
 
 	def close(self) -> None:
 		self.connection.close()
+
+	def save_story(self, story: StoryPayload) -> None:
+		self.connection.execute(
+			"INSERT INTO stories (title, target_lang, native_lang, payload_json, created_at)"
+			" VALUES (?, ?, ?, ?, ?)",
+			(
+				story.title,
+				story.target_lang,
+				story.native_lang,
+				story.model_dump_json(),
+				datetime.now(UTC).isoformat(),
+			),
+		)
+		self.connection.commit()
+
+	def latest_story(self) -> StoryPayload | None:
+		row: tuple[str] | None = self.connection.execute(
+			"SELECT payload_json FROM stories ORDER BY id DESC LIMIT 1"
+		).fetchone()
+		if row is None:
+			return None
+		return StoryPayload.model_validate_json(row[0])

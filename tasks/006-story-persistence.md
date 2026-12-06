@@ -1,4 +1,4 @@
-# Persist stories
+# Persist stories [DONE]
 
 ## Description
 
@@ -10,9 +10,9 @@ Add `save_story(story)` and `latest_story()` to `Database`, storing `StoryPayloa
 
 ## Checklist
 
-- [ ] Add `save_story(story)` inserting title, both languages, the JSON payload, and a UTC timestamp
-- [ ] Add `latest_story()` returning the newest row as `StoryPayload | None`
-- [ ] Round-trip a sample story through a temporary database
+- [x] Add `save_story(story)` inserting title, both languages, the JSON payload, and a UTC timestamp
+- [x] Add `latest_story()` returning the newest row as `StoryPayload | None`
+- [x] Round-trip a sample story through a temporary database
 
 ## Verification
 
@@ -23,3 +23,7 @@ Add `save_story(story)` and `latest_story()` to `Database`, storing `StoryPayloa
 ## Notes
 
 Deserialize with `StoryPayload.model_validate_json`. Do not change the schema from task 005. Run the project checks before completion.
+
+- Added `Database.save_story` to `app/db.py` inserting title, both languages, `model_dump_json()`, and a UTC `created_at`. Ran the item check with `.venv/bin/python` (system `python3` lacks pydantic) → exit 0. `ruff check`, `ruff format --check`, and `pyright` pass.
+- Added `Database.latest_story` selecting the newest `payload_json` (`ORDER BY id DESC LIMIT 1`) and deserializing with `StoryPayload.model_validate_json`, returning `None` when empty. Ran the round-trip check with `.venv/bin/python` → exit 0. `ruff check`, `ruff format --check`, and `pyright` pass.
+- Round-tripped a sample story through a temporary database with `.venv/bin/python` → exit 0. Full project checks (`ruff check .`, `ruff format --check .`, `pyright .`) pass.

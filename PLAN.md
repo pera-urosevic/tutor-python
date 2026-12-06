@@ -95,6 +95,8 @@ CREATE TABLE audio (
 
 Migrations are a `PRAGMA user_version` check when the database opens: version 0 creates the tables and sets it to 1.
 
+`Database.save_story(story)` stores `StoryPayload.model_dump_json()` with the title, both languages, and a UTC timestamp; `Database.latest_story()` returns the newest row as `StoryPayload | None`, so a generated story can be reloaded on the next launch.
+
 ### 5. Configuration
 
 - `~/.config/tutor/config.toml`, overridable by `TUTOR_*` environment variables.
