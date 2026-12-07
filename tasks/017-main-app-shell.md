@@ -1,4 +1,4 @@
-# Add main app shell
+# Add main app shell [DONE]
 
 ## Description
 
@@ -11,11 +11,11 @@ Create `app/main.py` with a `TutorApp` composing `Reader` and `Inspector`, keybo
 
 ## Checklist
 
-- [ ] Define `TutorApp` with a horizontal layout of `Reader` and `Inspector`
-- [ ] Bind `q`, `tab`, `left`/`right`, and `n`/`p`; no mouse bindings
-- [ ] Forward cursor movement to the reader and selection changes to the inspector
-- [ ] Add `main()` running the app with a small sample `StoryPayload`
-- [ ] Write the unit tests listed under Tests
+- [x] Define `TutorApp` with a horizontal layout of `Reader` and `Inspector`
+- [x] Bind `q`, `tab`, `left`/`right`, and `n`/`p`; no mouse bindings
+- [x] Forward cursor movement to the reader and selection changes to the inspector
+- [x] Add `main()` running the app with a small sample `StoryPayload`
+- [x] Write the unit tests listed under Tests
 
 ## Verification
 
@@ -37,3 +37,4 @@ Create `app/main.py` with a `TutorApp` composing `Reader` and `Inspector`, keybo
 ## Notes
 
 Requires tasks 015 and 016. The sample story is temporary and replaced in task 023. Run the project checks before completion.
+- Added `TutorApp` (horizontal `Reader` + focusable `Inspector`, priority keyboard bindings, gloss sync) and `main()` with `SAMPLE_STORY`, plus `tests/test_main.py`. Manual TUI flow exercised headlessly with `App.run_test()` (render, arrows/`n`/`p`, `tab` focus, `q` exit). `uv run pytest` → 82 passed; `ruff check .`, `ruff format --check .`, `uv run pyright .` → clean.
