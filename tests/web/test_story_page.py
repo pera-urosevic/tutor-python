@@ -25,7 +25,11 @@ def make_story() -> StoryPayload:
 	)
 
 
-def make_client(tmp_path: Path, story: StoryPayload | None) -> Iterator[TestClient]:
+def make_client(
+	tmp_path: Path,
+	story: StoryPayload | None,
+	direction: str = "ltr",
+) -> TestClient:
 	db_path = tmp_path / "tutor.db"
 	database = Database(db_path)
 	try:
@@ -33,14 +37,18 @@ def make_client(tmp_path: Path, story: StoryPayload | None) -> Iterator[TestClie
 			database.save_story(story)
 	finally:
 		database.close()
-	settings = Settings(db_path=str(db_path), cache_dir=str(tmp_path / "cache"))
-	with TestClient(create_app(settings)) as test_client:
-		yield test_client
+	settings = Settings(
+		db_path=str(db_path),
+		cache_dir=str(tmp_path / "cache"),
+		direction=direction,
+	)
+	return TestClient(create_app(settings))
 
 
 @pytest.fixture
 def seeded_client(tmp_path: Path) -> Iterator[TestClient]:
-	yield from make_client(tmp_path, make_story())
+	with make_client(tmp_path, make_story()) as test_client:
+		yield test_client
 
 
 def test_story_page_renders_title_languages_and_words(seeded_client: TestClient) -> None:
@@ -95,3 +103,15 @@ def test_stylesheet_defines_reader_classes(client: TestClient) -> None:
 	assert response.status_code == 200
 	assert ".reader" in response.text
 	assert ".reader .word" in response.text
+
+
+def test_story_text_direction_follows_settings(tmp_path: Path) -> None:
+	with make_client(tmp_path, make_story(), direction="rtl") as rtl_client:
+		rtl_response = rtl_client.get("/")
+	with make_client(tmp_path, make_story()) as ltr_client:
+		ltr_response = ltr_client.get("/")
+
+	assert '<h2 class="story-title" dir="rtl">' in rtl_response.text
+	assert '<article class="reader" dir="rtl">' in rtl_response.text
+	assert '<h2 class="story-title" dir="ltr">' in ltr_response.text
+	assert '<article class="reader" dir="ltr">' in ltr_response.text

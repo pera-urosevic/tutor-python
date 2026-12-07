@@ -59,6 +59,7 @@ piper_voice = "en_US-lessac-medium"
 | -------------- | ---------------------------------------------- |
 | `target_lang`  | `es`                                           |
 | `native_lang`  | `en`                                           |
+| `direction`    | `ltr` (story text direction: `ltr` or `rtl`)    |
 | `chat_model`   | `gemma4`                                       |
 | `base_url`     | `$OPENAI_BASE_URL`                              |
 | `piper_model`  | `~/.local/share/piper/en_US-lessac-medium.onnx` |

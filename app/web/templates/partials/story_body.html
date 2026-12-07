@@ -9,10 +9,10 @@
 	</div>
 {% elif story %}
 	<div id="story">
-		<h2 class="story-title">{{ story.title }}</h2>
+		<h2 class="story-title" dir="{{ direction }}">{{ story.title }}</h2>
 		<p class="languages">{{ story.target_lang }} → {{ story.native_lang }}</p>
 		<div class="layout">
-			<article class="reader">
+			<article class="reader" dir="{{ direction }}">
 				{% for sentence in sentences %}
 					<p class="sentence">
 						{% for token in sentence.tokens %}<span class="word" id="word-{{ sentence.index }}-{{ loop.index0 }}" data-sentence="{{ sentence.index }}" data-token="{{ loop.index0 }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ sentence.index }}, "token": {{ loop.index0 }}}'>{{ token }}</span>{% if not loop.last %} {% endif %}{% endfor %}

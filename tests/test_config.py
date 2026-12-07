@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config import load_config
+from app.config import Settings, load_config
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +24,7 @@ def test_defaults_without_config_file() -> None:
 	settings = load_config()
 	assert settings.target_lang == "es"
 	assert settings.native_lang == "en"
+	assert settings.direction == "ltr"
 	assert settings.chat_model == "gemma4"
 	assert settings.piper_voice == "en_US-lessac-medium"
 	assert settings.db_path == str(Path("~/.local/share/tutor/tutor.db").expanduser())
@@ -46,6 +47,25 @@ def test_environment_overrides_toml(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_non_string_toml_values_are_ignored() -> None:
 	_write_config("target_lang = 42\n")
 	assert load_config().target_lang == "es"
+
+
+def test_direction_toml_override() -> None:
+	_write_config('direction = "rtl"\n')
+	assert load_config().direction == "rtl"
+
+
+def test_direction_environment_overrides_toml(monkeypatch: pytest.MonkeyPatch) -> None:
+	_write_config('direction = "rtl"\n')
+	monkeypatch.setenv("TUTOR_DIRECTION", "ltr")
+	assert load_config().direction == "ltr"
+
+
+def test_invalid_direction_raises() -> None:
+	_write_config('direction = "diagonal"\n')
+	with pytest.raises(ValueError):
+		load_config()
+	with pytest.raises(ValueError):
+		Settings(direction="diagonal")
 
 
 def test_tilde_is_expanded_in_path_fields(

@@ -1,24 +1,24 @@
 {% if oob_word %}
-	<span id="word-{{ oob_word.sentence }}-{{ oob_word.token }}" class="word selected" data-sentence="{{ oob_word.sentence }}" data-token="{{ oob_word.token }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ oob_word.sentence }}, "token": {{ oob_word.token }}}' hx-swap-oob="true">{{ oob_word.text }}</span>
+<span id="word-{{ oob_word.sentence }}-{{ oob_word.token }}" class="word selected" data-sentence="{{ oob_word.sentence }}" data-token="{{ oob_word.token }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ oob_word.sentence }}, "token": {{ oob_word.token }}}' hx-swap-oob="true">{{ oob_word.text }}</span>
 {% endif %}
 <aside id="inspector" class="inspector" data-idle-text="{{ idle_text }}">
 	{% if error %}
-		<div class="inspector-error" role="alert">
-			<p>{{ error }}</p>
-			<button type="button" class="inspector-retry" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ lookup_request.sentence }}, "token": {{ lookup_request.token }}}'>Try again</button>
-		</div>
+	<div class="inspector-error" role="alert">
+		<p>{{ error }}</p>
+		<button type="button" class="inspector-retry" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ lookup_request.sentence }}, "token": {{ lookup_request.token }}}'>Try again</button>
+	</div>
 	{% elif gloss %}
-		<h2 class="inspector-word">{{ gloss.surface }}</h2>
-		<p class="inspector-translation">{{ gloss.translation }}</p>
-		<dl class="inspector-details">
-			<dt>Lemma</dt>
-			<dd>{{ gloss.lemma }}</dd>
-			<dt>Part of speech</dt>
-			<dd>{{ gloss.pos }}</dd>
-			<dt>Pronunciation</dt>
-			<dd>{{ gloss.pronunciation or "(no pronunciation)" }}</dd>
-		</dl>
+	<h2 class="inspector-word" dir="{{ direction }}">{{ gloss.surface }}</h2>
+	<p class="inspector-translation">{{ gloss.translation }}</p>
+	<dl class="inspector-details">
+		<dt>Lemma</dt>
+		<dd>{{ gloss.lemma }}</dd>
+		<dt>Part of speech</dt>
+		<dd>{{ gloss.pos }}</dd>
+		<dt>Pronunciation</dt>
+		<dd>{{ gloss.pronunciation or "(no pronunciation)" }}</dd>
+	</dl>
 	{% else %}
-		<p class="inspector-idle">{{ idle_text }}</p>
+	<p class="inspector-idle">{{ idle_text }}</p>
 	{% endif %}
 </aside>

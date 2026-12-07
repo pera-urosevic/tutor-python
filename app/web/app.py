@@ -56,12 +56,13 @@ def _story_state(generator: StoryGenerator, story: StoryPayload | None) -> str:
 	return "generating"
 
 
-def _story_context(story: StoryPayload | None, state: str) -> dict[str, object]:
+def _story_context(story: StoryPayload | None, state: str, direction: str) -> dict[str, object]:
 	return {
 		"story": story,
 		"sentences": _sentences(story),
 		"idle_text": IDLE_TEXT,
 		"state": state,
+		"direction": direction,
 	}
 
 
@@ -80,7 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			generator.start()
 		context = {
 			"title": APP_TITLE,
-			**_story_context(story, _story_state(generator, story)),
+			**_story_context(story, _story_state(generator, story), resolved_settings.direction),
 		}
 		return templates.TemplateResponse(request, "index.html", context)
 
@@ -89,13 +90,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 		story = _latest_story(resolved_settings)
 		if story is None and generator.status in ("idle", "ready"):
 			generator.start()
-		context = _story_context(story, _story_state(generator, story))
+		context = _story_context(story, _story_state(generator, story), resolved_settings.direction)
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
 
 	@application.post("/story/regenerate", response_class=HTMLResponse)
 	def regenerate(request: Request) -> Response:
 		generator.start()
-		context = _story_context(None, "generating")
+		context = _story_context(None, "generating", resolved_settings.direction)
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
 
 	@application.post("/select", response_class=HTMLResponse)
@@ -127,6 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			"error": error,
 			"lookup_request": {"sentence": sentence, "token": token},
 			"oob_word": {"sentence": sentence, "token": token, "text": surface},
+			"direction": resolved_settings.direction,
 		}
 		return templates.TemplateResponse(request, "partials/inspector.html", context)
 
