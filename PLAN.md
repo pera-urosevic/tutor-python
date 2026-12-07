@@ -53,6 +53,8 @@ class StoryPayload(BaseModel):
 - **Cursor:** `left`/`right` arrows (also `n`/`p`) move word by word, wrapping at the ends; `Escape` clears the selection.
 - **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation`. Selecting a word posts to `/select` with HTMX, which swaps in the inspector partial.
 - Word highlighting is driven by the selected word in the browser so the reader and inspector stay in sync.
+- **New story:** a topic input next to the button lets the learner describe the next story; the topic is posted to `/story/regenerate` and passed to `generate_story`, and an empty topic falls back to an everyday situation.
+- **Theme:** the stylesheet follows the desktop color scheme with `prefers-color-scheme`: a light palette is the default and a dark palette overrides the same CSS custom properties; `color-scheme: light dark` keeps native controls in sync. No toggle or JavaScript.
 
 ### 3. Persistence (SQLite)
 

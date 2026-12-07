@@ -12,7 +12,7 @@ from app.web.app import create_app
 
 @pytest.fixture(autouse=True)
 def _mock_story_generation(monkeypatch: pytest.MonkeyPatch) -> None:
-	def fake_generate(settings: Settings) -> StoryPayload:
+	def fake_generate(settings: Settings, topic: str | None = None) -> StoryPayload:
 		return StoryPayload(
 			title="Generated story",
 			target_lang=settings.target_lang,

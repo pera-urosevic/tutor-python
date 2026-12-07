@@ -26,6 +26,14 @@ def test_static_stylesheet_is_served(client: TestClient) -> None:
 	assert response.text
 
 
+def test_stylesheet_follows_desktop_color_scheme(client: TestClient) -> None:
+	response = client.get("/static/style.css")
+
+	assert response.status_code == 200
+	assert "color-scheme: light dark" in response.text
+	assert "@media (prefers-color-scheme: dark)" in response.text
+
+
 def test_project_declares_both_scripts() -> None:
 	with (PROJECT_ROOT / "pyproject.toml").open("rb") as file:
 		pyproject = tomllib.load(file)

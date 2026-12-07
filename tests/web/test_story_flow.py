@@ -53,7 +53,7 @@ def test_existing_story_renders_without_generation(
 	seed_story(settings, make_story())
 	calls: list[Settings] = []
 
-	def fake_generate(generation_settings: Settings) -> StoryPayload:
+	def fake_generate(generation_settings: Settings, topic: str | None = None) -> StoryPayload:
 		calls.append(generation_settings)
 		return make_story()
 
@@ -73,7 +73,7 @@ def test_empty_database_starts_generation_and_polls(
 	settings = make_settings(tmp_path)
 	started = threading.Event()
 
-	def fake_generate(_settings: Settings) -> StoryPayload:
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
 		started.set()
 		return make_story()
 
@@ -93,7 +93,7 @@ def test_finished_generation_is_persisted_and_rendered(
 ) -> None:
 	settings = make_settings(tmp_path)
 
-	def fake_generate(_settings: Settings) -> StoryPayload:
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
 		return make_story()
 
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
@@ -115,7 +115,7 @@ def test_finished_generation_is_persisted_and_rendered(
 def test_generation_error_renders_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	settings = make_settings(tmp_path)
 
-	def failing_generate(_settings: Settings) -> StoryPayload:
+	def failing_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
 		raise RuntimeError("boom")
 
 	monkeypatch.setattr(chains, "generate_story", failing_generate)
@@ -134,7 +134,7 @@ def test_regenerate_starts_a_new_generation(
 	seed_story(settings, make_story("Viejo"))
 	calls: list[Settings] = []
 
-	def fake_generate(generation_settings: Settings) -> StoryPayload:
+	def fake_generate(generation_settings: Settings, topic: str | None = None) -> StoryPayload:
 		calls.append(generation_settings)
 		return make_story("Nuevo")
 
@@ -160,7 +160,7 @@ def test_concurrent_regeneration_calls_generate_once(
 	release = threading.Event()
 	calls: list[Settings] = []
 
-	def slow_generate(generation_settings: Settings) -> StoryPayload:
+	def slow_generate(generation_settings: Settings, topic: str | None = None) -> StoryPayload:
 		calls.append(generation_settings)
 		started.set()
 		assert release.wait(timeout=5)
@@ -179,3 +179,52 @@ def test_concurrent_regeneration_calls_generate_once(
 
 	assert "Nuevo" in body
 	assert len(calls) == 1
+
+
+def test_index_renders_topic_input(tmp_path: Path) -> None:
+	settings = make_settings(tmp_path)
+	seed_story(settings, make_story())
+
+	with TestClient(create_app(settings)) as client:
+		response = client.get("/")
+
+	assert 'name="topic"' in response.text
+	assert 'hx-post="/story/regenerate"' in response.text
+
+
+def test_regenerate_forwards_topic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	settings = make_settings(tmp_path)
+	seed_story(settings, make_story("Viejo"))
+	topics: list[str | None] = []
+
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		topics.append(topic)
+		return make_story("Nuevo")
+
+	monkeypatch.setattr(chains, "generate_story", fake_generate)
+	with TestClient(create_app(settings)) as client:
+		response = client.post("/story/regenerate", data={"topic": "  a brave fox  "})
+		assert response.status_code == 200
+		poll_story(client, "Nuevo")
+
+	assert topics == ["a brave fox"]
+
+
+def test_regenerate_empty_topic_uses_default(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	settings = make_settings(tmp_path)
+	seed_story(settings, make_story("Viejo"))
+	topics: list[str | None] = []
+
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		topics.append(topic)
+		return make_story("Nuevo")
+
+	monkeypatch.setattr(chains, "generate_story", fake_generate)
+	with TestClient(create_app(settings)) as client:
+		response = client.post("/story/regenerate", data={"topic": "   "})
+		assert response.status_code == 200
+		poll_story(client, "Nuevo")
+
+	assert topics == [None]

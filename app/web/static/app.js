@@ -4,6 +4,16 @@ function wordElements() {
 	return Array.from(document.querySelectorAll(".reader .word"));
 }
 
+function isTextEntry(target) {
+	return (
+		target instanceof HTMLElement &&
+		(target.isContentEditable ||
+			target.tagName === "INPUT" ||
+			target.tagName === "TEXTAREA" ||
+			target.tagName === "SELECT")
+	);
+}
+
 function selectedIndex(words) {
 	return words.findIndex((word) => word.classList.contains(SELECTED_CLASS));
 }
@@ -56,6 +66,9 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+	if (isTextEntry(event.target)) {
+		return;
+	}
 	const words = wordElements();
 	if (words.length === 0) {
 		return;

@@ -144,3 +144,5 @@ def test_served_script_contains_keyboard_bindings(client: TestClient) -> None:
 	assert "ArrowRight" in response.text
 	assert "Escape" in response.text
 	assert '"/select"' in response.text
+	assert "isTextEntry(event.target)" in response.text
+	assert 'target.tagName === "INPUT"' in response.text

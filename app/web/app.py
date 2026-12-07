@@ -93,8 +93,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
 
 	@application.post("/story/regenerate", response_class=HTMLResponse)
-	def regenerate(request: Request) -> Response:
-		generator.start()
+	def regenerate(request: Request, topic: str = Form("")) -> Response:
+		generator.start(topic.strip() or None)
 		context = _story_context(None, "generating", resolved_settings.direction)
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
 

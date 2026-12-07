@@ -24,23 +24,25 @@ class StoryGenerator:
 		self._lock = threading.Lock()
 		self._status: GenerationStatus = "idle"
 		self._thread: threading.Thread | None = None
+		self._topic: str | None = None
 
 	@property
 	def status(self) -> GenerationStatus:
 		with self._lock:
 			return self._status
 
-	def start(self) -> None:
+	def start(self, topic: str | None = None) -> None:
 		with self._lock:
 			if self._status == "running":
 				return
+			self._topic = topic
 			self._status = "running"
 			self._thread = threading.Thread(target=self._generate, daemon=True)
 			self._thread.start()
 
 	def _generate(self) -> None:
 		try:
-			story = chains.generate_story(self.settings)
+			story = chains.generate_story(self.settings, self._topic)
 			database = Database(Path(self.settings.db_path))
 			try:
 				database.save_story(story)

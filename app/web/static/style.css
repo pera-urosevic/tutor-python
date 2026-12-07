@@ -1,10 +1,22 @@
 :root {
-	--background: #f7f5f0;
-	--foreground: #26231f;
-	--muted: #6b645c;
-	--accent: #2f6f5f;
-	--panel: #fffdf8;
-	--border: #ded7cb;
+	--background: #eff1f5;
+	--foreground: #4c4f69;
+	--muted: #5c5f77;
+	--accent: #1a5ae0;
+	--panel: #e6e9ef;
+	--border: #bcc0cc;
+	color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--background: #1e1e2e;
+		--foreground: #cdd6f4;
+		--muted: #a6adc8;
+		--accent: #89b4fa;
+		--panel: #313244;
+		--border: #45475a;
+	}
 }
 
 * {
@@ -15,7 +27,7 @@ body {
 	margin: 0;
 	background: var(--background);
 	color: var(--foreground);
-	font-family: "Source Serif Pro", "Iowan Old Style", Georgia, serif;
+	font-family: system-ui, sans-serif;
 	line-height: 1.6;
 }
 
@@ -25,19 +37,57 @@ body {
 	padding: 2rem 1.5rem 4rem;
 }
 
-.masthead h1 {
-	margin-bottom: 0.25rem;
-	font-size: 2rem;
+.new-story-form {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	margin-top: 0.75rem;
+}
+
+.new-story {
+	background: var(--accent);
+	border: 1px solid var(--accent);
+	border-radius: 0.25rem;
+	color: var(--panel);
+	cursor: pointer;
+	font: inherit;
+	padding: 0.35rem 0.9rem;
+}
+
+.new-story:hover {
+	opacity: 0.9;
+}
+
+.story-topic {
+	flex: 1 1 auto;
+	max-width: 28rem;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 0.25rem;
+	color: var(--foreground);
+	font: inherit;
+	padding: 0.35rem 0.6rem;
+}
+
+.story-topic::placeholder {
+	color: var(--muted);
+}
+
+.story-topic:focus-visible,
+.new-story:focus-visible {
+	border-color: var(--accent);
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
 }
 
 .story-title {
-	margin: 0.5rem 0 0.25rem;
-	font-size: 1.5rem;
+	margin: 0.5rem 0 0rem;
+	font-size: 2rem;
 	text-align: left;
 }
 
 .languages {
-	margin: 0 0 0.5rem;
+	margin: 0.5rem 0 0;
 	color: var(--muted);
 	font-size: 0.8rem;
 	letter-spacing: 0.05em;
@@ -76,10 +126,11 @@ body {
 .reader .word.selected {
 	background: var(--accent);
 	color: var(--panel);
+	outline: 4px solid var(--accent);
 }
 
 .inspector {
-	flex: 1 1 16rem;
+	flex: 1 1 0;
 	position: sticky;
 	top: 1rem;
 	background: var(--panel);
@@ -110,7 +161,9 @@ body {
 	color: var(--muted);
 	font-size: 0.8rem;
 	letter-spacing: 0.05em;
+	margin-top: 0.2rem;
 	text-transform: uppercase;
+	vertical-align: baseline;
 }
 
 .inspector-details dd {
@@ -149,6 +202,10 @@ body {
 	cursor: pointer;
 	font: inherit;
 	padding: 0.35rem 0.9rem;
+}
+
+.tagline {
+	margin: 0 0 1rem;
 }
 
 .tagline,
