@@ -1,4 +1,4 @@
-# Add inspector widget
+# Add inspector widget [DONE]
 
 ## Description
 
@@ -11,11 +11,11 @@ Create `app/widgets/inspector.py` with an `Inspector` widget and a `ShowGloss` m
 
 ## Checklist
 
-- [ ] Define `Inspector` as a `Static` widget
-- [ ] Define a `ShowGloss` message carrying an optional gloss, a loading flag, and an optional error
-- [ ] Render every `WordGloss` field with a placeholder for missing pronunciation
-- [ ] Render the loading and error states
-- [ ] Write the unit tests listed under Tests
+- [x] Define `Inspector` as a `Static` widget
+- [x] Define a `ShowGloss` message carrying an optional gloss, a loading flag, and an optional error
+- [x] Render every `WordGloss` field with a placeholder for missing pronunciation
+- [x] Render the loading and error states
+- [x] Write the unit tests listed under Tests
 
 ## Verification
 
@@ -37,3 +37,4 @@ Create `app/widgets/inspector.py` with an `Inspector` widget and a `ShowGloss` m
 ## Notes
 
 Requires task 003. The inspector must only be updated from the main thread via messages. Run the project checks before completion.
+- Implemented `Inspector`/`ShowGloss`; `uv run pytest tests/widgets/test_inspector.py` → 5 passed; `ruff check .`, `ruff format --check .`, `pyright .`, and full `uv run pytest` (75 passed) all clean.
