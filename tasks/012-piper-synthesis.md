@@ -1,4 +1,4 @@
-# Add Piper synthesis
+# Add Piper synthesis [DONE]
 
 ## Description
 
@@ -11,11 +11,11 @@ In `app/audio.py`, add a stable `cache_key(text, voice, engine)`, a `cache_path(
 
 ## Checklist
 
-- [ ] Implement `cache_key` as a SHA-256 of `text|voice|engine`
-- [ ] Implement `cache_path(cache_dir, text, voice, engine)` returning `<cache_dir>/audio/<key>.wav`
-- [ ] Implement `synthesize(...)` running `piper --model ... --output_file ...` when the file is missing
-- [ ] Return `None` when the `piper` binary or voice model is unavailable
-- [ ] Write the unit tests listed under Tests
+- [x] Implement `cache_key` as a SHA-256 of `text|voice|engine`
+- [x] Implement `cache_path(cache_dir, text, voice, engine)` returning `<cache_dir>/audio/<key>.wav`
+- [x] Implement `synthesize(...)` running `piper --model ... --output_file ...` when the file is missing
+- [x] Return `None` when the `piper` binary or voice model is unavailable
+- [x] Write the unit tests listed under Tests
 
 ## Verification
 
@@ -39,3 +39,8 @@ In `app/audio.py`, add a stable `cache_key(text, voice, engine)`, a `cache_path(
 ## Notes
 
 Never call an online TTS service. Write to a temporary file and rename, so a killed process cannot leave a corrupt cache entry. Run the project checks before completion.
+
+- Items 1-4: added `cache_key`, `cache_path`, and `synthesize` in `app/audio.py`: SHA-256 of `text|voice|engine`, `<cache_dir>/audio/<key>.wav`, reuse of an existing WAV, `piper --model ... --output_file ...` on a miss with a temp file renamed into place, and `None` when `piper` or the voice model is unavailable.
+- Item 5: added `tests/test_audio.py` covering all listed cases (subprocess and `shutil.which` mocked).
+- Checks: `uv run pytest` → 55 passed; `ruff check .` → clean; `ruff format --check .` → clean; `pyright .` → 0 errors; task command → exit 0.
+- Manual Piper check not run: the `piper` binary is not installed in this environment.
