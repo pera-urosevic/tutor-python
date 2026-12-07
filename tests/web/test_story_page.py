@@ -52,11 +52,12 @@ def test_story_page_renders_title_languages_and_words(seeded_client: TestClient)
 	assert WORD_PATTERN.findall(response.text) == ["El", "zorro", "corre.", "Hola", "mundo."]
 
 
-def test_empty_database_shows_empty_state(client: TestClient) -> None:
+def test_empty_database_starts_generation(client: TestClient) -> None:
 	response = client.get("/")
 
 	assert response.status_code == 200
-	assert "No story is loaded yet." in response.text
+	assert "Generating story..." in response.text
+	assert 'hx-trigger="every 2s"' in response.text
 
 
 def test_token_containing_script_is_escaped(tmp_path: Path) -> None:

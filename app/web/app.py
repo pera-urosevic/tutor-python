@@ -15,6 +15,7 @@ from app.web.service import (
 	AUDIO_ERROR_TEXT,
 	IDLE_TEXT,
 	LOOKUP_ERROR_TEXT,
+	StoryGenerator,
 	audio_path,
 	find_gloss,
 	lookup_missing_gloss,
@@ -36,8 +37,37 @@ def _latest_story(settings: Settings) -> StoryPayload | None:
 		database.close()
 
 
+def _sentences(story: StoryPayload | None) -> list[dict[str, object]]:
+	if story is None:
+		return []
+	return [
+		{"index": sentence_index, "tokens": tokenize(sentence.text)}
+		for sentence_index, sentence in enumerate(story.sentences)
+	]
+
+
+def _story_state(generator: StoryGenerator, story: StoryPayload | None) -> str:
+	if generator.status == "running":
+		return "generating"
+	if generator.status == "error":
+		return "error"
+	if story is not None:
+		return "ready"
+	return "generating"
+
+
+def _story_context(story: StoryPayload | None, state: str) -> dict[str, object]:
+	return {
+		"story": story,
+		"sentences": _sentences(story),
+		"idle_text": IDLE_TEXT,
+		"state": state,
+	}
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
 	resolved_settings = settings if settings is not None else load_config()
+	generator = StoryGenerator(resolved_settings)
 	application = FastAPI(title=APP_TITLE)
 	application.state.settings = resolved_settings
 	application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -46,21 +76,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 	@application.get("/", response_class=HTMLResponse)
 	def index(request: Request) -> Response:
 		story = _latest_story(resolved_settings)
-		sentences = (
-			[
-				{"index": sentence_index, "tokens": tokenize(sentence.text)}
-				for sentence_index, sentence in enumerate(story.sentences)
-			]
-			if story is not None
-			else []
-		)
+		if story is None and generator.status != "error":
+			generator.start()
 		context = {
 			"title": APP_TITLE,
-			"story": story,
-			"sentences": sentences,
-			"idle_text": IDLE_TEXT,
+			**_story_context(story, _story_state(generator, story)),
 		}
 		return templates.TemplateResponse(request, "index.html", context)
+
+	@application.get("/story", response_class=HTMLResponse)
+	def story(request: Request) -> Response:
+		story = _latest_story(resolved_settings)
+		if story is None and generator.status in ("idle", "ready"):
+			generator.start()
+		context = _story_context(story, _story_state(generator, story))
+		return templates.TemplateResponse(request, "partials/story_body.html", context)
+
+	@application.post("/story/regenerate", response_class=HTMLResponse)
+	def regenerate(request: Request) -> Response:
+		generator.start()
+		context = _story_context(None, "generating")
+		return templates.TemplateResponse(request, "partials/story_body.html", context)
 
 	@application.post("/select", response_class=HTMLResponse)
 	def select(

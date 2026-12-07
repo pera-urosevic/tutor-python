@@ -1,6 +1,8 @@
 import hashlib
 import logging
+import threading
 from pathlib import Path
+from typing import Literal
 
 from app import chains
 from app.audio import cache_path, synthesize
@@ -14,6 +16,47 @@ logger = logging.getLogger(__name__)
 IDLE_TEXT = "Select a word"
 LOOKUP_ERROR_TEXT = "Could not look up this word."
 AUDIO_ERROR_TEXT = "Audio is unavailable."
+
+GenerationStatus = Literal["idle", "running", "ready", "error"]
+
+
+class StoryGenerator:
+	def __init__(self, settings: Settings) -> None:
+		self.settings = settings
+		self._lock = threading.Lock()
+		self._status: GenerationStatus = "idle"
+		self._thread: threading.Thread | None = None
+
+	@property
+	def status(self) -> GenerationStatus:
+		with self._lock:
+			return self._status
+
+	def start(self) -> None:
+		with self._lock:
+			if self._status == "running":
+				return
+			self._status = "running"
+			self._thread = threading.Thread(target=self._generate, daemon=True)
+			self._thread.start()
+
+	def _generate(self) -> None:
+		try:
+			story = chains.generate_story(self.settings)
+			database = Database(Path(self.settings.db_path))
+			try:
+				database.save_story(story)
+			finally:
+				database.close()
+		except Exception:
+			logger.exception("Story generation failed")
+			self._finish("error")
+		else:
+			self._finish("ready")
+
+	def _finish(self, status: GenerationStatus) -> None:
+		with self._lock:
+			self._status = status
 
 
 def find_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:

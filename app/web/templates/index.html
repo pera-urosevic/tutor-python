@@ -3,28 +3,10 @@
 {% block content %}
 	<header class="masthead">
 		<h1>{{ title }}</h1>
-		{% if story %}
-			<h2 class="story-title">{{ story.title }}</h2>
-			<p class="languages">{{ story.target_lang }} → {{ story.native_lang }}</p>
-		{% endif %}
 		<p class="tagline">Read a story in your target language, one word at a time.</p>
+		<button type="button" class="new-story" hx-post="/story/regenerate" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">New story</button>
 	</header>
-	{% if story %}
-		<div class="layout">
-			<article class="reader">
-				{% for sentence in sentences %}
-					<p class="sentence">
-						{% for token in sentence.tokens %}<span class="word" id="word-{{ sentence.index }}-{{ loop.index0 }}" data-sentence="{{ sentence.index }}" data-token="{{ loop.index0 }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ sentence.index }}, "token": {{ loop.index0 }}}'>{{ token }}</span>{% if not loop.last %} {% endif %}{% endfor %}
-					</p>
-				{% endfor %}
-			</article>
-			{% include "partials/inspector.html" %}
-		</div>
-		<audio id="pronunciation" hidden></audio>
-		<script src="/static/app.js" defer></script>
-	{% else %}
-		<section class="empty-state">
-			<p>No story is loaded yet.</p>
-		</section>
-	{% endif %}
+	{% include "partials/story_body.html" %}
+	<audio id="pronunciation" hidden></audio>
+	<script src="/static/app.js" defer></script>
 {% endblock %}
