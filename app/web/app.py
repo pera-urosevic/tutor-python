@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 import uvicorn
@@ -10,7 +11,14 @@ from app.config import Settings, load_config
 from app.db import Database
 from app.schemas import StoryPayload
 from app.text import tokenize
-from app.web.service import IDLE_TEXT, find_gloss
+from app.web.service import (
+	IDLE_TEXT,
+	LOOKUP_ERROR_TEXT,
+	find_gloss,
+	lookup_missing_gloss,
+)
+
+logger = logging.getLogger(__name__)
 
 APP_TITLE = "Tutor"
 PACKAGE_DIR = Path(__file__).parent
@@ -66,9 +74,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 		if not 0 <= token < len(tokens):
 			raise HTTPException(status_code=404, detail="Word not found")
 		surface = tokens[token]
+		gloss = find_gloss(selected_sentence, surface)
+		error: str | None = None
+		if gloss is None:
+			try:
+				gloss = lookup_missing_gloss(resolved_settings, selected_sentence.text, surface)
+			except Exception:
+				logger.exception("Gloss lookup failed for %r", surface)
+			if gloss is None:
+				error = LOOKUP_ERROR_TEXT
 		context = {
 			"idle_text": IDLE_TEXT,
-			"gloss": find_gloss(selected_sentence, surface),
+			"gloss": gloss,
+			"error": error,
+			"lookup_request": {"sentence": sentence, "token": token},
 			"oob_word": {"sentence": sentence, "token": token, "text": surface},
 		}
 		return templates.TemplateResponse(request, "partials/inspector.html", context)

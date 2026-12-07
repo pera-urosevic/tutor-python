@@ -4,11 +4,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app import chains
 from app.config import Settings
 from app.db import Database
 from app.schemas import SentencePayload, StoryPayload, WordGloss
 from app.web.app import create_app
-from app.web.service import IDLE_TEXT, find_gloss
+from app.web.service import find_gloss
 
 
 def make_story() -> StoryPayload:
@@ -81,11 +82,22 @@ def test_selecting_word_with_gloss_returns_gloss(seeded_client: TestClient) -> N
 	assert "SOH-rroh" in response.text
 
 
-def test_selecting_word_without_gloss_returns_idle_text(seeded_client: TestClient) -> None:
+def test_selecting_word_without_gloss_looks_up_gloss(
+	seeded_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	generated = WordGloss(surface="mundo", lemma="mundo", translation="world", pos="noun")
+
+	def generated_gloss(
+		_settings: Settings, _database: Database, _sentence: str, _token: str
+	) -> WordGloss:
+		return generated
+
+	monkeypatch.setattr(chains, "lookup_gloss", generated_gloss)
+
 	response = seeded_client.post("/select", data={"sentence": "1", "token": "1"})
 
 	assert response.status_code == 200
-	assert IDLE_TEXT in response.text
+	assert "world" in response.text
 	assert "fox" not in response.text
 
 

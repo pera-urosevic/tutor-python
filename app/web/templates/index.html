@@ -14,7 +14,7 @@
 			<article class="reader">
 				{% for sentence in sentences %}
 					<p class="sentence">
-						{% for token in sentence.tokens %}<span class="word" id="word-{{ sentence.index }}-{{ loop.index0 }}" data-sentence="{{ sentence.index }}" data-token="{{ loop.index0 }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-vals='{"sentence": {{ sentence.index }}, "token": {{ loop.index0 }}}'>{{ token }}</span>{% if not loop.last %} {% endif %}{% endfor %}
+						{% for token in sentence.tokens %}<span class="word" id="word-{{ sentence.index }}-{{ loop.index0 }}" data-sentence="{{ sentence.index }}" data-token="{{ loop.index0 }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ sentence.index }}, "token": {{ loop.index0 }}}'>{{ token }}</span>{% if not loop.last %} {% endif %}{% endfor %}
 					</p>
 				{% endfor %}
 			</article>
