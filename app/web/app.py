@@ -146,4 +146,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 def main() -> None:
-	uvicorn.run(create_app(), host="127.0.0.1", port=8000)
+	uvicorn.run(create_app(), host="127.0.0.1", port=33733)

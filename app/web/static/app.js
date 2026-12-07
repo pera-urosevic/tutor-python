@@ -77,7 +77,7 @@ document.addEventListener("keydown", (event) => {
 	const index = selectedIndex(words);
 	if (event.key === "ArrowRight" || event.key === "n") {
 		event.preventDefault();
-		selectWord(words, words[Math.min(index + 1, words.length - 1)] ?? words[0]);
+		selectWord(words, words[(index + 1) % words.length]);
 	} else if (event.key === "ArrowLeft" || event.key === "p") {
 		event.preventDefault();
 		selectWord(words, index <= 0 ? words[words.length - 1] : words[index - 1]);

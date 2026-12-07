@@ -27,7 +27,7 @@ uv sync
 uv run tutor
 ```
 
-Then open <http://127.0.0.1:8000> in your browser. The equivalent module form is:
+Then open <http://127.0.0.1:33733> in your browser. The equivalent module form is:
 
 ```bash
 uv run python -m app

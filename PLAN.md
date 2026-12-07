@@ -52,7 +52,7 @@ class StoryPayload(BaseModel):
 ### 2. Interactive Web Rendering (FastAPI + Jinja2 + HTMX)
 
 - **Main pane:** the story is rendered server-side as word spans. Clicking a word selects it; no client-side framework is involved.
-- **Cursor:** `left`/`right` arrows (also `n`/`p`) move word by word; `Enter` plays the selected word and triggers a gloss lookup if it is missing; `s` plays the current sentence; `Escape` clears the selection.
+- **Cursor:** `left`/`right` arrows (also `n`/`p`) move word by word, wrapping at the ends; `Enter` plays the selected word and triggers a gloss lookup if it is missing; `s` plays the current sentence; `Escape` clears the selection.
 - **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation`. Selecting a word posts to `/select` with HTMX, which swaps in the inspector partial.
 - Word highlighting is driven by the selected word in the browser so the reader and inspector stay in sync.
 
