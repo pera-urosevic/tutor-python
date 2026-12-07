@@ -12,10 +12,48 @@ from textual.widgets import Static
 
 from app.audio import PlaybackResult, cache_path
 from app.config import Settings
-from app.main import SAMPLE_STORY, TutorApp
+from app.db import Database
+from app.main import TutorApp
 from app.schemas import SentencePayload, StoryPayload, WordGloss
 from app.widgets.inspector import IDLE_TEXT, Inspector, ShowGloss
 from app.widgets.reader import Reader
+
+SAMPLE_STORY = StoryPayload(
+	title="El gato",
+	target_lang="es",
+	native_lang="en",
+	sentences=[
+		SentencePayload(
+			text="El gato duerme.",
+			glosses=[
+				WordGloss(surface="El", lemma="el", translation="the", pos="article"),
+				WordGloss(
+					surface="gato",
+					lemma="gato",
+					translation="cat",
+					pos="noun",
+					pronunciation="ˈɡa.to",
+				),
+				WordGloss(surface="duerme", lemma="dormir", translation="sleeps", pos="verb"),
+			],
+		),
+		SentencePayload(
+			text="La casa es grande.",
+			glosses=[
+				WordGloss(surface="La", lemma="el", translation="the", pos="article"),
+				WordGloss(
+					surface="casa",
+					lemma="casa",
+					translation="house",
+					pos="noun",
+					pronunciation="ˈka.sa",
+				),
+				WordGloss(surface="es", lemma="ser", translation="is", pos="verb"),
+				WordGloss(surface="grande", lemma="grande", translation="big", pos="adjective"),
+			],
+		),
+	],
+)
 
 
 def make_story() -> StoryPayload:
@@ -131,6 +169,10 @@ def test_s_is_bound_to_read_sentence() -> None:
 	assert binding_actions()["s"] == "read_sentence"
 
 
+def test_r_is_bound_to_regenerate_story() -> None:
+	assert binding_actions()["r"] == "regenerate_story"
+
+
 async def test_arrow_keys_move_reader_cursor() -> None:
 	app = TutorApp(SAMPLE_STORY)
 	async with app.run_test() as pilot:
@@ -169,6 +211,98 @@ async def test_sample_story_renders_on_mount() -> None:
 		reader = app.query_one(Reader)
 		rendered = [str(line.content) for line in reader.query(Static)]
 		assert rendered == [sentence.text for sentence in SAMPLE_STORY.sentences]
+
+
+async def test_mount_shows_latest_story_without_generating(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	settings = make_settings(tmp_path)
+	stored = make_two_sentence_story()
+	database = Database(Path(settings.db_path))
+	database.save_story(stored)
+	database.close()
+	generate = MagicMock()
+	monkeypatch.setattr("app.main.generate_story", generate)
+	app = TutorApp(settings=settings)
+	async with app.run_test() as pilot:
+		await wait_for_workers(app)
+		await pilot.pause()
+		reader = app.query_one(Reader)
+		rendered = [str(line.content) for line in reader.query(Static)]
+	assert rendered == [sentence.text for sentence in stored.sentences]
+	generate.assert_not_called()
+
+
+async def test_empty_database_generates_and_saves_story(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	settings = make_settings(tmp_path)
+	generated = make_story()
+	generate = MagicMock(return_value=generated)
+	monkeypatch.setattr("app.main.generate_story", generate)
+	app = TutorApp(settings=settings)
+	async with app.run_test() as pilot:
+		await wait_for_workers(app)
+		await pilot.pause()
+		reader = app.query_one(Reader)
+		rendered = [str(line.content) for line in reader.query(Static)]
+	assert rendered == [sentence.text for sentence in generated.sentences]
+	generate.assert_called_once_with(settings)
+	database = Database(Path(settings.db_path))
+	try:
+		assert database.latest_story() == generated
+	finally:
+		database.close()
+
+
+async def test_regenerate_generates_and_saves_fresh_story(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	settings = make_settings(tmp_path)
+	previous = make_story()
+	fresh = make_two_sentence_story()
+	generate = MagicMock(return_value=fresh)
+	monkeypatch.setattr("app.main.generate_story", generate)
+	app = TutorApp(previous, settings=settings)
+	async with app.run_test() as pilot:
+		await pilot.press("r")
+		await wait_for_workers(app)
+		await pilot.pause()
+		reader = app.query_one(Reader)
+		rendered = [str(line.content) for line in reader.query(Static)]
+	assert rendered == [sentence.text for sentence in fresh.sentences]
+	generate.assert_called_once_with(settings)
+	database = Database(Path(settings.db_path))
+	try:
+		assert database.latest_story() == fresh
+	finally:
+		database.close()
+
+
+async def test_generation_failure_toasts_and_keeps_previous_story(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	settings = make_settings(tmp_path)
+	previous = make_story()
+	monkeypatch.setattr(
+		"app.main.generate_story",
+		MagicMock(side_effect=RuntimeError("server down")),
+	)
+	app = TutorApp(previous, settings=settings)
+	async with app.run_test() as pilot:
+		notices = capture_notify(app, monkeypatch)
+		await pilot.press("r")
+		await wait_for_workers(app)
+		await pilot.pause()
+		reader = app.query_one(Reader)
+		rendered = [str(line.content) for line in reader.query(Static)]
+	assert notices == [{"message": "Could not generate a story", "severity": "error"}]
+	assert app.story == previous
+	assert rendered == [sentence.text for sentence in previous.sentences]
 
 
 async def test_selection_change_updates_inspector() -> None:

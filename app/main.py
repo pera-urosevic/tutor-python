@@ -5,9 +5,10 @@ from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
+from textual.message import Message
 
 from app.audio import PlaybackResult, cache_path, play, playback_available, synthesize
-from app.chains import lookup_gloss
+from app.chains import generate_story, lookup_gloss
 from app.config import Settings, load_config
 from app.db import Database
 from app.schemas import SentencePayload, StoryPayload, WordGloss
@@ -17,42 +18,15 @@ from app.widgets.reader import Reader
 
 logger = logging.getLogger(__name__)
 
-SAMPLE_STORY = StoryPayload(
-	title="El gato",
-	target_lang="es",
-	native_lang="en",
-	sentences=[
-		SentencePayload(
-			text="El gato duerme.",
-			glosses=[
-				WordGloss(surface="El", lemma="el", translation="the", pos="article"),
-				WordGloss(
-					surface="gato",
-					lemma="gato",
-					translation="cat",
-					pos="noun",
-					pronunciation="ˈɡa.to",
-				),
-				WordGloss(surface="duerme", lemma="dormir", translation="sleeps", pos="verb"),
-			],
-		),
-		SentencePayload(
-			text="La casa es grande.",
-			glosses=[
-				WordGloss(surface="La", lemma="el", translation="the", pos="article"),
-				WordGloss(
-					surface="casa",
-					lemma="casa",
-					translation="house",
-					pos="noun",
-					pronunciation="ˈka.sa",
-				),
-				WordGloss(surface="es", lemma="ser", translation="is", pos="verb"),
-				WordGloss(surface="grande", lemma="grande", translation="big", pos="adjective"),
-			],
-		),
-	],
-)
+EMPTY_STORY = StoryPayload(title="", target_lang="", native_lang="", sentences=[])
+
+
+class StoryReady(Message):
+	"""A story is ready to be shown, loaded from SQLite or freshly generated."""
+
+	def __init__(self, story: StoryPayload) -> None:
+		super().__init__()
+		self.story = story
 
 
 def _find_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
@@ -90,6 +64,7 @@ class TutorApp(App[None]):
 		Binding("p", "cursor_prev", "Previous word", priority=True),
 		Binding("enter", "pronounce", "Pronounce"),
 		Binding("s", "read_sentence", "Read sentence"),
+		Binding("r", "regenerate_story", "New story"),
 	]
 
 	def __init__(
@@ -99,7 +74,8 @@ class TutorApp(App[None]):
 		settings: Settings | None = None,
 	) -> None:
 		super().__init__()
-		self.story = story if story is not None else SAMPLE_STORY
+		self.story = story if story is not None else EMPTY_STORY
+		self._load_on_mount = story is None
 		self.settings = settings if settings is not None else Settings()
 
 	def compose(self) -> ComposeResult:
@@ -110,6 +86,60 @@ class TutorApp(App[None]):
 	def on_mount(self) -> None:
 		if not playback_available():
 			self.notify("Silent mode: no audio backend available", severity="warning")
+		if self._load_on_mount:
+			self._load_or_generate()
+
+	async def on_story_ready(self, message: StoryReady) -> None:
+		self.story = message.story
+		self._load_on_mount = False
+		inspector = self.inspector
+		await self.reader.remove()
+		await self.query_one(Horizontal).mount(Reader(self.story, id="reader"), before=inspector)
+		inspector.update(IDLE_TEXT)
+
+	def action_regenerate_story(self) -> None:
+		self._regenerate()
+
+	@work(thread=True, exclusive=True, group="story")
+	def _load_or_generate(self) -> None:
+		try:
+			db = self._open_database()
+			try:
+				story = db.latest_story()
+			finally:
+				db.close()
+		except Exception:
+			logger.exception("Could not load the startup story")
+			self.notify("Could not load the story", severity="error")
+			return
+		if story is None:
+			story = self._generate_and_save()
+		if story is not None:
+			self.post_message(StoryReady(story))
+
+	@work(thread=True, exclusive=True, group="story")
+	def _regenerate(self) -> None:
+		story = self._generate_and_save()
+		if story is not None:
+			self.post_message(StoryReady(story))
+
+	def _generate_and_save(self) -> StoryPayload | None:
+		try:
+			story = generate_story(self.settings)
+		except Exception:
+			logger.exception("Story generation failed")
+			self.notify("Could not generate a story", severity="error")
+			return None
+		try:
+			db = self._open_database()
+			try:
+				db.save_story(story)
+			finally:
+				db.close()
+		except Exception:
+			logger.exception("Could not save the generated story")
+			self.notify("Could not save the story", severity="error")
+		return story
 
 	@property
 	def reader(self) -> Reader:
@@ -194,11 +224,14 @@ class TutorApp(App[None]):
 	def _read_sentence(self, text: str) -> None:
 		self._speak(text)
 
-	def _lookup_gloss(self, sentence: SentencePayload, token: str) -> WordGloss | None:
-		# SQLite connections are thread-bound, so the worker opens its own.
+	def _open_database(self) -> Database:
 		path = Path(self.settings.db_path).expanduser()
 		path.parent.mkdir(parents=True, exist_ok=True)
-		db = Database(path)
+		return Database(path)
+
+	def _lookup_gloss(self, sentence: SentencePayload, token: str) -> WordGloss | None:
+		# SQLite connections are thread-bound, so the worker opens its own.
+		db = self._open_database()
 		try:
 			return lookup_gloss(self.settings, db, sentence.text, token)
 		finally:
@@ -246,7 +279,7 @@ class TutorApp(App[None]):
 
 
 def main() -> None:
-	TutorApp(SAMPLE_STORY, settings=load_config()).run()
+	TutorApp(settings=load_config()).run()
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-# Load or generate the startup story
+# Load or generate the startup story [DONE]
 
 ## Description
 
@@ -11,11 +11,11 @@ Replace the sample story in `TutorApp` with the real startup flow: load the late
 
 ## Checklist
 
-- [ ] On mount, load `latest_story()` and show it when present
-- [ ] Otherwise generate a story with `generate_story(load_config())` and persist it
-- [ ] Bind a key to generate and save a fresh story
-- [ ] Show a toast and keep the previous story when generation fails
-- [ ] Write the unit tests listed under Tests
+- [x] On mount, load `latest_story()` and show it when present
+- [x] Otherwise generate a story with `generate_story(load_config())` and persist it
+- [x] Bind a key to generate and save a fresh story
+- [x] Show a toast and keep the previous story when generation fails
+- [x] Write the unit tests listed under Tests
 
 ## Verification
 
@@ -36,3 +36,8 @@ Replace the sample story in `TutorApp` with the real startup flow: load the late
 ## Notes
 
 Requires tasks 006, 010, and 017. Do not remove the temporary sample until the real flow works. Run the project checks before completion.
+
+- `app/main.py`: on mount, a thread worker shows `Database.latest_story()` when present and otherwise generates with `generate_story(self.settings)` and saves it. `r` regenerates and saves; failures toast and keep the current story. `SAMPLE_STORY` moved to `tests/test_main.py`.
+- `tests/test_main.py`: added tests for load-without-model, empty-DB generate-and-save, regenerate key, and failure-keeps-story. `uv run pytest tests/test_main.py` → 34 passed; `uv run pytest` → 114 passed.
+- `ruff check .` and `ruff format --check .` → clean; `uv run pyright .` → 0 errors (bare `pyright .` cannot resolve the project venv).
+- Manual end-to-end check (delete DB, launch with a local model, relaunch without the model) confirmed by the user.
