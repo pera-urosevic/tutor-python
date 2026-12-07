@@ -1,4 +1,4 @@
-# Add reader widget
+# Add reader widget [DONE]
 
 ## Description
 
@@ -11,11 +11,11 @@ Create `app/widgets/reader.py` with a `Reader` widget that renders a `StoryPaylo
 
 ## Checklist
 
-- [ ] Render the story by tokenizing each sentence with `app.text.tokenize`
-- [ ] Track the cursor with reactive attributes and highlight the selected word
-- [ ] Implement `move_next()`/`move_prev()` clamped to the story bounds
-- [ ] Expose the selected token and its sentence for the app
-- [ ] Write the unit tests listed under Tests
+- [x] Render the story by tokenizing each sentence with `app.text.tokenize`
+- [x] Track the cursor with reactive attributes and highlight the selected word
+- [x] Implement `move_next()`/`move_prev()` clamped to the story bounds
+- [x] Expose the selected token and its sentence for the app
+- [x] Write the unit tests listed under Tests
 
 ## Verification
 
@@ -38,3 +38,5 @@ Create `app/widgets/reader.py` with a `Reader` widget that renders a `StoryPaylo
 ## Notes
 
 Requires tasks 003 and 004. Keyboard only: no mouse or `@click` handlers. Run the project checks before completion.
+
+- Added `Reader` with reactive `(sentence, token)` cursor, Rich Text word highlighting, clamped `move_next()`/`move_prev()`, and `selected_token`/`selected_sentence` accessors plus `tests/widgets/test_reader.py`. Verified with `uv run pytest tests/widgets/test_reader.py` (6 passed), `ruff check .`, `ruff format --check .`, and `pyright .` (all clean).
