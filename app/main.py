@@ -1,4 +1,4 @@
-from contextlib import suppress
+import logging
 from pathlib import Path
 
 from textual import work
@@ -6,7 +6,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 
-from app.audio import PlaybackResult, cache_path, play, synthesize
+from app.audio import PlaybackResult, cache_path, play, playback_available, synthesize
 from app.chains import lookup_gloss
 from app.config import Settings, load_config
 from app.db import Database
@@ -14,6 +14,8 @@ from app.schemas import SentencePayload, StoryPayload, WordGloss
 from app.text import normalize, tokenize
 from app.widgets.inspector import IDLE_TEXT, Inspector, ShowGloss
 from app.widgets.reader import Reader
+
+logger = logging.getLogger(__name__)
 
 SAMPLE_STORY = StoryPayload(
 	title="El gato",
@@ -105,6 +107,10 @@ class TutorApp(App[None]):
 			yield Reader(self.story, id="reader")
 			yield FocusableInspector(id="inspector")
 
+	def on_mount(self) -> None:
+		if not playback_available():
+			self.notify("Silent mode: no audio backend available", severity="warning")
+
 	@property
 	def reader(self) -> Reader:
 		return self.query_one(Reader)
@@ -146,7 +152,7 @@ class TutorApp(App[None]):
 
 	@work(thread=True, exclusive=True, group="prefetch")
 	def _prefetch(self, sentence: SentencePayload) -> None:
-		with suppress(Exception):
+		try:
 			words = dict.fromkeys(normalize(token) for token in tokenize(sentence.text))
 			for word in words:
 				if not word:
@@ -162,18 +168,24 @@ class TutorApp(App[None]):
 					voice=self.settings.piper_voice,
 					cache_dir=self.settings.cache_dir,
 				)
+		except Exception:
+			logger.exception("Prefetch failed for %r", sentence.text)
 
 	@work(thread=True, exclusive=True, group="speak")
 	def _pronounce(self, sentence: SentencePayload, token: str) -> None:
 		inspector = self.inspector
 		inspector.post_message(ShowGloss(loading=True))
-		gloss = _find_gloss(sentence, token)
+		try:
+			gloss = _find_gloss(sentence, token)
+			if gloss is None:
+				gloss = self._lookup_gloss(sentence, token)
+		except Exception:
+			logger.exception("Gloss lookup failed for %r", token)
+			gloss = None
 		if gloss is None:
-			gloss = self._lookup_gloss(sentence, token)
-		if gloss is None:
-			inspector.post_message(
-				ShowGloss(error=f"Could not gloss {token!r}. Press Enter to retry.")
-			)
+			error = f"Could not gloss {token!r}. Press Enter to retry."
+			self.notify(error, severity="error")
+			inspector.post_message(ShowGloss(error=error))
 			return
 		inspector.post_message(ShowGloss(gloss))
 		self._speak(normalize(token))
@@ -193,17 +205,30 @@ class TutorApp(App[None]):
 			db.close()
 
 	def _speak(self, text: str) -> None:
-		path = synthesize(
-			text,
-			model=self.settings.piper_model,
-			voice=self.settings.piper_voice,
-			cache_dir=self.settings.cache_dir,
-		)
+		try:
+			path = synthesize(
+				text,
+				model=self.settings.piper_model,
+				voice=self.settings.piper_voice,
+				cache_dir=self.settings.cache_dir,
+			)
+		except Exception:
+			logger.exception("Speech synthesis failed for %r", text)
+			self.notify("Text-to-speech failed", severity="warning")
+			return
 		if path is None:
 			self.notify("Audio unavailable", severity="warning")
 			return
-		if play(path) is PlaybackResult.NO_BACKEND:
-			self.notify("Audio unavailable", severity="warning")
+		try:
+			result = play(path)
+		except Exception:
+			logger.exception("Playback failed for %s", path)
+			self.notify("Playback failed", severity="warning")
+			return
+		if result is PlaybackResult.NO_BACKEND:
+			self.notify("Silent mode: no audio backend available", severity="warning")
+		elif result is PlaybackResult.FAILED:
+			self.notify("Playback failed", severity="warning")
 
 	def _sync_inspector(self) -> None:
 		gloss = self._selected_gloss()

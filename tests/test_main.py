@@ -1,5 +1,7 @@
 import asyncio
+import logging
 import runpy
+import sqlite3
 import tomllib
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -8,7 +10,7 @@ import pytest
 from textual.binding import Binding
 from textual.widgets import Static
 
-from app.audio import cache_path
+from app.audio import PlaybackResult, cache_path
 from app.config import Settings
 from app.main import SAMPLE_STORY, TutorApp
 from app.schemas import SentencePayload, StoryPayload, WordGloss
@@ -96,6 +98,16 @@ def capture_show_gloss(monkeypatch: pytest.MonkeyPatch) -> list[ShowGloss]:
 
 	monkeypatch.setattr(Inspector, "on_show_gloss", record)
 	return posted
+
+
+def capture_notify(app: TutorApp, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+	notices: list[dict[str, object]] = []
+
+	def record(message: str, **kwargs: object) -> None:
+		notices.append({"message": message, **kwargs})
+
+	monkeypatch.setattr(app, "notify", record)
+	return notices
 
 
 async def test_mounts_reader_and_inspector() -> None:
@@ -337,6 +349,7 @@ async def test_read_sentence_toasts_when_audio_unavailable(
 ) -> None:
 	app = TutorApp(make_story(), settings=make_settings(tmp_path))
 	monkeypatch.setattr("app.main.synthesize", MagicMock(return_value=None))
+	monkeypatch.setattr("app.main.playback_available", MagicMock(return_value=True))
 	notices: list[dict[str, object]] = []
 
 	def record(message: str, **kwargs: object) -> None:
@@ -407,6 +420,95 @@ async def test_prefetch_swallows_errors(
 		capture_workers(app, monkeypatch, run=True)
 		app.action_cursor_next()
 	synthesize.assert_called_once()
+
+
+async def test_llm_error_shows_toast_and_retry_hint(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_story(), settings=make_settings(tmp_path))
+	monkeypatch.setattr("app.main.lookup_gloss", MagicMock(side_effect=RuntimeError("server down")))
+	async with app.run_test() as pilot:
+		notices = capture_notify(app, monkeypatch)
+		posted = capture_show_gloss(monkeypatch)
+		await pilot.press("enter")
+		await wait_for_workers(app)
+		await pilot.pause()
+		assert notices == [
+			{
+				"message": "Could not gloss 'uno'. Press Enter to retry.",
+				"severity": "error",
+			}
+		]
+		error = posted[-1].error
+		assert error is not None
+		assert "retry" in error.lower()
+		await pilot.press("right")
+		assert app.reader.cursor == (0, 1)
+
+
+async def test_playback_failure_shows_toast_and_navigation_continues(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_story(), settings=make_settings(tmp_path))
+	monkeypatch.setattr("app.main.synthesize", MagicMock(return_value=tmp_path / "word.wav"))
+	monkeypatch.setattr("app.main.play", MagicMock(return_value=PlaybackResult.FAILED))
+	async with app.run_test() as pilot:
+		notices = capture_notify(app, monkeypatch)
+		await pilot.press("s")
+		await wait_for_workers(app)
+		assert {"message": "Playback failed", "severity": "warning"} in notices
+		await pilot.press("right")
+		assert app.reader.cursor == (0, 1)
+
+
+async def test_no_audio_backend_starts_in_silent_mode(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr("app.main.playback_available", MagicMock(return_value=False))
+	app = TutorApp(SAMPLE_STORY)
+	notices = capture_notify(app, monkeypatch)
+	async with app.run_test():
+		pass
+	assert notices == [
+		{"message": "Silent mode: no audio backend available", "severity": "warning"}
+	]
+
+
+async def test_no_backend_playback_shows_silent_mode_toast(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_story(), settings=make_settings(tmp_path))
+	monkeypatch.setattr("app.main.playback_available", MagicMock(return_value=True))
+	monkeypatch.setattr("app.main.synthesize", MagicMock(return_value=tmp_path / "word.wav"))
+	monkeypatch.setattr("app.main.play", MagicMock(return_value=PlaybackResult.NO_BACKEND))
+	async with app.run_test() as pilot:
+		notices = capture_notify(app, monkeypatch)
+		await pilot.press("s")
+		await wait_for_workers(app)
+	assert {"message": "Silent mode: no audio backend available", "severity": "warning"} in notices
+
+
+async def test_sqlite_error_is_logged_and_does_not_escape(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+	caplog: pytest.LogCaptureFixture,
+) -> None:
+	app = TutorApp(make_story(), settings=make_settings(tmp_path))
+	monkeypatch.setattr(
+		"app.main.lookup_gloss",
+		MagicMock(side_effect=sqlite3.OperationalError("database is locked")),
+	)
+	async with app.run_test() as pilot:
+		notices = capture_notify(app, monkeypatch)
+		with caplog.at_level(logging.ERROR, logger="app.main"):
+			await pilot.press("enter")
+			await wait_for_workers(app)
+			await pilot.pause()
+	assert "database is locked" in caplog.text
+	assert notices
 
 
 def test_main_module_calls_main() -> None:

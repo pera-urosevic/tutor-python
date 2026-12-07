@@ -14,6 +14,7 @@ from app.audio import (
 	cache_path,
 	play,
 	play_wav,
+	playback_available,
 	read_wav,
 	sounddevice_available,
 	synthesize,
@@ -175,6 +176,26 @@ def test_sounddevice_available_false_without_portaudio(
 		Mock(side_effect=OSError("PortAudio library not found")),
 	)
 	assert sounddevice_available() is False
+
+
+def test_playback_available_with_sounddevice(monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr("app.audio.sounddevice_available", lambda: True)
+	monkeypatch.setattr(shutil, "which", _no_player)
+	assert playback_available() is True
+
+
+def test_playback_available_falls_back_to_mpv(monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr("app.audio.sounddevice_available", lambda: False)
+	monkeypatch.setattr(shutil, "which", _find_mpv)
+	assert playback_available() is True
+
+
+def test_playback_available_false_without_backends(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr("app.audio.sounddevice_available", lambda: False)
+	monkeypatch.setattr(shutil, "which", _no_player)
+	assert playback_available() is False
 
 
 def test_playback_result_members() -> None:

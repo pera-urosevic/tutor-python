@@ -1,3 +1,4 @@
+import logging
 import sqlite3
 from pathlib import Path
 
@@ -125,3 +126,21 @@ def test_put_audio_replaces_existing(db: Database) -> None:
 	db.put_audio("key", "/tmp/a.wav", "hola", "voice", "piper")
 	db.put_audio("key", "/tmp/b.wav", "hola", "voice", "piper")
 	assert db.get_audio_path("key") == "/tmp/b.wav"
+
+
+def test_read_error_is_logged_not_raised(db: Database, caplog: pytest.LogCaptureFixture) -> None:
+	db.connection.close()
+	with caplog.at_level(logging.ERROR, logger="app.db"):
+		assert db.get_gloss("es", "en", "corre", "ctx1") is None
+		assert db.get_audio_path("key") is None
+		assert db.latest_story() is None
+	assert caplog.text.count("SQLite error") == 3
+
+
+def test_write_error_is_logged_not_raised(db: Database, caplog: pytest.LogCaptureFixture) -> None:
+	db.connection.close()
+	with caplog.at_level(logging.ERROR, logger="app.db"):
+		db.save_story(_story())
+		db.put_gloss("es", "en", "corre", "ctx1", _gloss())
+		db.put_audio("key", "/tmp/a.wav", "hola", "voice", "piper")
+	assert caplog.text.count("SQLite error") == 3

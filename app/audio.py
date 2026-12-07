@@ -88,6 +88,15 @@ def sounddevice_available() -> bool:
 	return _load_sounddevice() is not None
 
 
+def mpv_available() -> bool:
+	return shutil.which("mpv") is not None
+
+
+def playback_available() -> bool:
+	"""Whether any audio backend (sounddevice or mpv) can play sound."""
+	return sounddevice_available() or mpv_available()
+
+
 def play_wav(path: str | Path) -> bool:
 	sounddevice = _load_sounddevice()
 	if sounddevice is None:
