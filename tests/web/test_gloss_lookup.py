@@ -29,7 +29,7 @@ def make_gloss() -> WordGloss:
 
 
 def make_settings(tmp_path: Path) -> Settings:
-	return Settings(db_path=str(tmp_path / "tutor.db"), cache_dir=str(tmp_path / "cache"))
+	return Settings(db_path=str(tmp_path / "tutor.db"))
 
 
 def open_database(settings: Settings) -> Database:

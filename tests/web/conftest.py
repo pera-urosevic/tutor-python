@@ -25,9 +25,6 @@ def _mock_story_generation(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-	settings = Settings(
-		db_path=str(tmp_path / "tutor.db"),
-		cache_dir=str(tmp_path / "cache"),
-	)
+	settings = Settings(db_path=str(tmp_path / "tutor.db"))
 	with TestClient(create_app(settings)) as test_client:
 		yield test_client

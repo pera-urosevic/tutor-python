@@ -27,7 +27,6 @@ def test_defaults_without_config_file() -> None:
 	assert settings.direction == "ltr"
 	assert settings.level == "intermediate"
 	assert settings.chat_model == "gemma4"
-	assert settings.piper_voice == "en_US-lessac-medium"
 	assert settings.db_path == str(Path("~/.local/share/tutor/tutor.db").expanduser())
 
 
@@ -88,14 +87,10 @@ def test_invalid_level_raises() -> None:
 		Settings(level="expert")
 
 
-def test_tilde_is_expanded_in_path_fields(
+def test_tilde_is_expanded_in_db_path(
 	monkeypatch: pytest.MonkeyPatch,
 	tmp_path: Path,
 ) -> None:
-	monkeypatch.setenv("TUTOR_PIPER_MODEL", "~/voice.onnx")
 	monkeypatch.setenv("TUTOR_DB_PATH", "~/tutor.db")
-	monkeypatch.setenv("TUTOR_CACHE_DIR", "~/cache")
 	settings = load_config()
-	assert settings.piper_model == str(tmp_path / "voice.onnx")
 	assert settings.db_path == str(tmp_path / "tutor.db")
-	assert settings.cache_dir == str(tmp_path / "cache")

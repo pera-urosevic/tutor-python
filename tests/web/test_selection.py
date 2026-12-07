@@ -49,7 +49,7 @@ def make_client(tmp_path: Path, story: StoryPayload | None) -> Iterator[TestClie
 			database.save_story(story)
 	finally:
 		database.close()
-	settings = Settings(db_path=str(db_path), cache_dir=str(tmp_path / "cache"))
+	settings = Settings(db_path=str(db_path))
 	with TestClient(create_app(settings)) as test_client:
 		yield test_client
 

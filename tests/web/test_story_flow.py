@@ -25,7 +25,7 @@ def make_story(title: str = "El zorro") -> StoryPayload:
 
 
 def make_settings(tmp_path: Path) -> Settings:
-	return Settings(db_path=str(tmp_path / "tutor.db"), cache_dir=str(tmp_path / "cache"))
+	return Settings(db_path=str(tmp_path / "tutor.db"))
 
 
 def seed_story(settings: Settings, story: StoryPayload) -> None:

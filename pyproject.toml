@@ -7,8 +7,6 @@ dependencies = [
 	"langchain-core",
 	"langchain-openai",
 	"pydantic",
-	"sounddevice",
-	"numpy",
 	"langcodes[data]",
 	"fastapi",
 	"uvicorn",

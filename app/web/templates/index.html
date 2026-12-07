@@ -7,6 +7,5 @@
 		<button type="button" class="new-story" hx-post="/story/regenerate" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">New story</button>
 	</header>
 	{% include "partials/story_body.html" %}
-	<audio id="pronunciation" hidden></audio>
 	<script src="/static/app.js" defer></script>
 {% endblock %}

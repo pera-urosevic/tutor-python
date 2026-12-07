@@ -37,11 +37,7 @@ def make_client(
 			database.save_story(story)
 	finally:
 		database.close()
-	settings = Settings(
-		db_path=str(db_path),
-		cache_dir=str(tmp_path / "cache"),
-		direction=direction,
-	)
+	settings = Settings(db_path=str(db_path), direction=direction)
 	return TestClient(create_app(settings))
 
 

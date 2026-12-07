@@ -27,21 +27,13 @@ CREATE TABLE glosses (
 	pos TEXT NOT NULL,
 	PRIMARY KEY (target_lang, native_lang, token, context_hash)
 );
-
-CREATE TABLE audio (
-	cache_key TEXT PRIMARY KEY,
-	path TEXT NOT NULL,
-	text TEXT NOT NULL,
-	voice TEXT NOT NULL,
-	engine TEXT NOT NULL,
-	created_at TEXT NOT NULL
-);
 """
 
 
 class Database:
 	def __init__(self, path: Path) -> None:
 		self.path = path
+		path.parent.mkdir(parents=True, exist_ok=True)
 		self.connection = sqlite3.connect(path)
 		try:
 			row: tuple[int] | None = self.connection.execute("PRAGMA user_version").fetchone()
@@ -140,35 +132,3 @@ class Database:
 		except ValueError:
 			logger.exception("Corrupt gloss payload for %r", token)
 			return None
-
-	def put_audio(
-		self,
-		cache_key: str,
-		path: str,
-		text: str,
-		voice: str,
-		engine: str,
-	) -> None:
-		try:
-			self.connection.execute(
-				"INSERT OR REPLACE INTO audio"
-				" (cache_key, path, text, voice, engine, created_at)"
-				" VALUES (?, ?, ?, ?, ?, ?)",
-				(cache_key, path, text, voice, engine, datetime.now(UTC).isoformat()),
-			)
-			self.connection.commit()
-		except sqlite3.Error:
-			logger.exception("SQLite error while saving audio metadata %r", cache_key)
-
-	def get_audio_path(self, cache_key: str) -> str | None:
-		try:
-			row: tuple[str] | None = self.connection.execute(
-				"SELECT path FROM audio WHERE cache_key = ?",
-				(cache_key,),
-			).fetchone()
-		except sqlite3.Error:
-			logger.exception("SQLite error while loading audio metadata %r", cache_key)
-			return None
-		if row is None:
-			return None
-		return row[0]

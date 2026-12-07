@@ -32,7 +32,17 @@ def _gloss() -> WordGloss:
 def test_creates_expected_tables(db: Database) -> None:
 	rows = db.connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
 	names = {row[0] for row in rows}
-	assert {"stories", "glosses", "audio"} <= names
+	assert {"stories", "glosses"} <= names
+
+
+def test_creates_missing_parent_directory(tmp_path: Path) -> None:
+	database = Database(tmp_path / "nested" / "tutor.db")
+	try:
+		row = database.connection.execute("PRAGMA user_version").fetchone()
+		assert row is not None
+		assert row[0] == 1
+	finally:
+		database.close()
 
 
 def test_sets_user_version(db: Database) -> None:
@@ -113,28 +123,12 @@ def test_pronunciation_is_not_persisted(db: Database) -> None:
 	assert stored.pronunciation is None
 
 
-def test_audio_path_missing_returns_none(db: Database) -> None:
-	assert db.get_audio_path("missing") is None
-
-
-def test_audio_round_trip(db: Database) -> None:
-	db.put_audio("key", "/tmp/a.wav", "hola", "voice", "piper")
-	assert db.get_audio_path("key") == "/tmp/a.wav"
-
-
-def test_put_audio_replaces_existing(db: Database) -> None:
-	db.put_audio("key", "/tmp/a.wav", "hola", "voice", "piper")
-	db.put_audio("key", "/tmp/b.wav", "hola", "voice", "piper")
-	assert db.get_audio_path("key") == "/tmp/b.wav"
-
-
 def test_read_error_is_logged_not_raised(db: Database, caplog: pytest.LogCaptureFixture) -> None:
 	db.connection.close()
 	with caplog.at_level(logging.ERROR, logger="app.db"):
 		assert db.get_gloss("es", "en", "corre", "ctx1") is None
-		assert db.get_audio_path("key") is None
 		assert db.latest_story() is None
-	assert caplog.text.count("SQLite error") == 3
+	assert caplog.text.count("SQLite error") == 2
 
 
 def test_write_error_is_logged_not_raised(db: Database, caplog: pytest.LogCaptureFixture) -> None:
@@ -142,5 +136,4 @@ def test_write_error_is_logged_not_raised(db: Database, caplog: pytest.LogCaptur
 	with caplog.at_level(logging.ERROR, logger="app.db"):
 		db.save_story(_story())
 		db.put_gloss("es", "en", "corre", "ctx1", _gloss())
-		db.put_audio("key", "/tmp/a.wav", "hola", "voice", "piper")
-	assert caplog.text.count("SQLite error") == 3
+	assert caplog.text.count("SQLite error") == 2

@@ -25,10 +25,7 @@ class Settings:
 	level: str = "intermediate"
 	chat_model: str = "gemma4"
 	base_url: str = os.environ.get("OPENAI_BASE_URL", "")
-	piper_model: str = "~/.local/share/piper/en_US-lessac-medium.onnx"
-	piper_voice: str = "en_US-lessac-medium"
 	db_path: str = "~/.local/share/tutor/tutor.db"
-	cache_dir: str = "~/.cache/tutor"
 
 	def __post_init__(self) -> None:
 		_validate_direction(self.direction)
@@ -49,9 +46,7 @@ def load_config() -> Settings:
 		env_value = os.environ.get(f"TUTOR_{setting_field.name.upper()}")
 		if env_value is not None:
 			setattr(settings, setting_field.name, env_value)
-	settings.piper_model = os.path.expanduser(settings.piper_model)
 	settings.db_path = os.path.expanduser(settings.db_path)
-	settings.cache_dir = os.path.expanduser(settings.cache_dir)
 	_validate_direction(settings.direction)
 	_validate_level(settings.level)
 	return settings
