@@ -1,5 +1,6 @@
 import logging
 from pathlib import Path
+from urllib.parse import quote
 
 import uvicorn
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -111,6 +112,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 		if not 0 <= token < len(tokens):
 			raise HTTPException(status_code=404, detail="Word not found")
 		surface = tokens[token]
+		lookup_link = (
+			resolved_settings.lookup_url.replace("{word}", quote(surface))
+			if resolved_settings.lookup_url
+			else None
+		)
 		gloss = find_gloss(selected_sentence, surface)
 		error: str | None = None
 		if gloss is None:
@@ -124,6 +130,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			"idle_text": IDLE_TEXT,
 			"gloss": gloss,
 			"error": error,
+			"lookup_link": lookup_link,
 			"lookup_request": {"sentence": sentence, "token": token},
 			"oob_word": {"sentence": sentence, "token": token, "text": surface},
 			"direction": resolved_settings.direction,

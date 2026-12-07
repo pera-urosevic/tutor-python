@@ -23,6 +23,7 @@ class Settings:
 	native_lang: str = "en"
 	direction: str = "ltr"
 	level: str = "intermediate"
+	lookup_url: str = "https://translate.google.com/?text={word}"
 	chat_model: str = "gemma4"
 	base_url: str = os.environ.get("OPENAI_BASE_URL", "")
 	db_path: str = "~/.local/share/tutor/tutor.db"

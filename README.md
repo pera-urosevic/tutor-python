@@ -54,6 +54,7 @@ chat_model = "gemma4"
 | `native_lang`  | `en`                                           |
 | `direction`    | `ltr` (story text direction: `ltr` or `rtl`)    |
 | `level`        | `intermediate` (story level: `beginner`, `intermediate`, `advanced`, `proficient`, `fluent`) |
+| `lookup_url`   | `https://translate.google.com/?text={word}` (inspector word link; `{word}` is replaced with the selected word, empty hides the link) |
 | `chat_model`   | `gemma4`                                       |
 | `base_url`     | `$OPENAI_BASE_URL`                              |
 | `db_path`      | `~/.local/share/tutor/tutor.db`                 |

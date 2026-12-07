@@ -8,7 +8,7 @@
 		<button type="button" class="inspector-retry" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ lookup_request.sentence }}, "token": {{ lookup_request.token }}}'>Try again</button>
 	</div>
 	{% elif gloss %}
-	<h2 class="inspector-word" dir="{{ direction }}">{{ gloss.surface }}</h2>
+	<h2 class="inspector-word" dir="{{ direction }}">{% if lookup_link %}<a href="{{ lookup_link }}" target="_blank" rel="noopener noreferrer">{{ gloss.surface }}</a>{% else %}{{ gloss.surface }}{% endif %}</h2>
 	<p class="inspector-translation">{{ gloss.translation }}</p>
 	<dl class="inspector-details">
 		<dt>Lemma</dt>

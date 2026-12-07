@@ -26,6 +26,7 @@ def test_defaults_without_config_file() -> None:
 	assert settings.native_lang == "en"
 	assert settings.direction == "ltr"
 	assert settings.level == "intermediate"
+	assert settings.lookup_url == "https://translate.google.com/?text={word}"
 	assert settings.chat_model == "gemma4"
 	assert settings.db_path == str(Path("~/.local/share/tutor/tutor.db").expanduser())
 
@@ -85,6 +86,22 @@ def test_invalid_level_raises() -> None:
 		load_config()
 	with pytest.raises(ValueError):
 		Settings(level="expert")
+
+
+def test_lookup_url_toml_override() -> None:
+	_write_config('lookup_url = "https://example.com/?q={word}"\n')
+	assert load_config().lookup_url == "https://example.com/?q={word}"
+
+
+def test_lookup_url_environment_overrides_toml(monkeypatch: pytest.MonkeyPatch) -> None:
+	_write_config('lookup_url = "https://example.com/?q={word}"\n')
+	monkeypatch.setenv("TUTOR_LOOKUP_URL", "https://dict.example/?w={word}")
+	assert load_config().lookup_url == "https://dict.example/?w={word}"
+
+
+def test_empty_lookup_url_is_allowed() -> None:
+	_write_config('lookup_url = ""\n')
+	assert load_config().lookup_url == ""
 
 
 def test_tilde_is_expanded_in_db_path(

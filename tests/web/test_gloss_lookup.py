@@ -183,3 +183,58 @@ def test_pronunciation_placeholder_after_cache_round_trip(
 	assert response.status_code == 200
 	assert "world" in response.text
 	assert "(no pronunciation)" in response.text
+
+
+def test_select_renders_lookup_link(client: TestClient, settings: Settings) -> None:
+	put_cached_gloss(settings, make_gloss())
+
+	response = client.post("/select", data={"sentence": "0", "token": "1"})
+
+	assert response.status_code == 200
+	assert 'href="https://translate.google.com/?text=mundo"' in response.text
+	assert 'target="_blank"' in response.text
+	assert 'rel="noopener noreferrer"' in response.text
+
+
+def test_select_encodes_word_in_lookup_link(tmp_path: Path) -> None:
+	settings = make_settings(tmp_path)
+	database = open_database(settings)
+	try:
+		database.save_story(
+			StoryPayload(
+				title="Preguntas",
+				target_lang="es",
+				native_lang="en",
+				sentences=[
+					SentencePayload(
+						text="¿Qué?",
+						glosses=[
+							WordGloss(
+								surface="¿Qué?", lemma="qué", translation="what", pos="pronoun"
+							)
+						],
+					)
+				],
+			)
+		)
+	finally:
+		database.close()
+
+	with TestClient(create_app(settings)) as client:
+		response = client.post("/select", data={"sentence": "0", "token": "0"})
+
+	assert response.status_code == 200
+	assert 'href="https://translate.google.com/?text=%C2%BFQu%C3%A9%3F"' in response.text
+
+
+def test_select_hides_lookup_link_when_lookup_url_empty(tmp_path: Path) -> None:
+	settings = Settings(db_path=str(tmp_path / "tutor.db"), lookup_url="")
+	seed_story(settings)
+	put_cached_gloss(settings, make_gloss())
+
+	with TestClient(create_app(settings)) as client:
+		response = client.post("/select", data={"sentence": "0", "token": "1"})
+
+	assert response.status_code == 200
+	assert "translate.google.com" not in response.text
+	assert 'target="_blank"' not in response.text
