@@ -1,3 +1,8 @@
+import runpy
+import tomllib
+from pathlib import Path
+from unittest.mock import patch
+
 from textual.binding import Binding
 from textual.widgets import Static
 
@@ -90,3 +95,15 @@ async def test_selection_change_updates_inspector() -> None:
 		await pilot.press("right")
 		await pilot.pause()
 		assert IDLE_TEXT in str(inspector.content)
+
+
+def test_main_module_calls_main() -> None:
+	with patch("app.main.main") as main:
+		runpy.run_module("app.__main__", run_name="__main__")
+	main.assert_called_once_with()
+
+
+def test_tutor_script_is_declared() -> None:
+	pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
+	pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+	assert pyproject["project"]["scripts"]["tutor"] == "app.main:main"

@@ -12,6 +12,9 @@ dependencies = [
 	"numpy",
 ]
 
+[project.scripts]
+tutor = "app.main:main"
+
 [tool.pyright]
 include = ["**/*.py"]
 exclude = ["**/__pycache__", "venv", ".venv"]
