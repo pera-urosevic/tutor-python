@@ -5,7 +5,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 
-from app.audio import play, synthesize
+from app.audio import PlaybackResult, play, synthesize
 from app.chains import lookup_gloss
 from app.config import Settings, load_config
 from app.db import Database
@@ -86,6 +86,7 @@ class TutorApp(App[None]):
 		Binding("n", "cursor_next", "Next word", priority=True),
 		Binding("p", "cursor_prev", "Previous word", priority=True),
 		Binding("enter", "pronounce", "Pronounce"),
+		Binding("s", "read_sentence", "Read sentence"),
 	]
 
 	def __init__(
@@ -129,7 +130,13 @@ class TutorApp(App[None]):
 			return
 		self._pronounce(sentence, token)
 
-	@work(thread=True, exclusive=True)
+	def action_read_sentence(self) -> None:
+		sentence = self.reader.selected_sentence
+		if sentence is None:
+			return
+		self._read_sentence(sentence.text)
+
+	@work(thread=True, exclusive=True, group="speak")
 	def _pronounce(self, sentence: SentencePayload, token: str) -> None:
 		inspector = self.inspector
 		inspector.post_message(ShowGloss(loading=True))
@@ -142,7 +149,11 @@ class TutorApp(App[None]):
 			)
 			return
 		inspector.post_message(ShowGloss(gloss))
-		self._play_word(token)
+		self._speak(normalize(token))
+
+	@work(thread=True, exclusive=True, group="speak")
+	def _read_sentence(self, text: str) -> None:
+		self._speak(text)
 
 	def _lookup_gloss(self, sentence: SentencePayload, token: str) -> WordGloss | None:
 		# SQLite connections are thread-bound, so the worker opens its own.
@@ -154,15 +165,18 @@ class TutorApp(App[None]):
 		finally:
 			db.close()
 
-	def _play_word(self, token: str) -> None:
+	def _speak(self, text: str) -> None:
 		path = synthesize(
-			normalize(token),
+			text,
 			model=self.settings.piper_model,
 			voice=self.settings.piper_voice,
 			cache_dir=self.settings.cache_dir,
 		)
-		if path is not None:
-			play(path)
+		if path is None:
+			self.notify("Audio unavailable", severity="warning")
+			return
+		if play(path) is PlaybackResult.NO_BACKEND:
+			self.notify("Audio unavailable", severity="warning")
 
 	def _sync_inspector(self) -> None:
 		gloss = self._selected_gloss()

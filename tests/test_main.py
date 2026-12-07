@@ -83,6 +83,10 @@ def test_enter_is_bound_to_pronounce() -> None:
 	assert binding_actions()["enter"] == "pronounce"
 
 
+def test_s_is_bound_to_read_sentence() -> None:
+	assert binding_actions()["s"] == "read_sentence"
+
+
 async def test_arrow_keys_move_reader_cursor() -> None:
 	app = TutorApp(SAMPLE_STORY)
 	async with app.run_test() as pilot:
@@ -248,6 +252,69 @@ async def test_pronounce_worker_is_exclusive(
 			app.action_pronounce()
 	assert calls[0]["exclusive"] is True
 	assert calls[0]["thread"] is True
+
+
+async def test_read_sentence_sends_full_sentence_text(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	settings = make_settings(tmp_path)
+	app = TutorApp(make_story(), settings=settings)
+	wav = tmp_path / "sentence.wav"
+	synthesize = MagicMock(return_value=wav)
+	play = MagicMock()
+	monkeypatch.setattr("app.main.synthesize", synthesize)
+	monkeypatch.setattr("app.main.play", play)
+	async with app.run_test() as pilot:
+		await pilot.press("s")
+		await wait_for_workers(app)
+	synthesize.assert_called_once_with(
+		"uno hola mundo",
+		model=settings.piper_model,
+		voice=settings.piper_voice,
+		cache_dir=settings.cache_dir,
+	)
+	play.assert_called_once_with(wav)
+
+
+async def test_read_sentence_shares_exclusive_worker(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_story(), settings=make_settings(tmp_path))
+	async with app.run_test():
+		calls: list[dict[str, object]] = []
+
+		def fake_run_worker(work: object, **kwargs: object) -> MagicMock:
+			calls.append(kwargs)
+			return MagicMock()
+
+		with monkeypatch.context() as patch:
+			patch.setattr(app, "run_worker", fake_run_worker)
+			app.action_read_sentence()
+			app.action_read_sentence()
+			app.action_pronounce()
+	assert [call["group"] for call in calls] == ["speak", "speak", "speak"]
+	assert all(call["exclusive"] is True for call in calls)
+	assert all(call["thread"] is True for call in calls)
+
+
+async def test_read_sentence_toasts_when_audio_unavailable(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_story(), settings=make_settings(tmp_path))
+	monkeypatch.setattr("app.main.synthesize", MagicMock(return_value=None))
+	notices: list[dict[str, object]] = []
+
+	def record(message: str, **kwargs: object) -> None:
+		notices.append({"message": message, **kwargs})
+
+	monkeypatch.setattr(app, "notify", record)
+	async with app.run_test() as pilot:
+		await pilot.press("s")
+		await wait_for_workers(app)
+	assert notices == [{"message": "Audio unavailable", "severity": "warning"}]
 
 
 def test_main_module_calls_main() -> None:
