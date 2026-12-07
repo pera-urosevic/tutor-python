@@ -11,6 +11,9 @@ dependencies = [
 	"sounddevice",
 	"numpy",
 	"langcodes[data]",
+	"fastapi",
+	"uvicorn",
+	"jinja2",
 ]
 
 [build-system]
@@ -22,6 +25,7 @@ packages = ["app"]
 
 [project.scripts]
 tutor = "app.main:main"
+tutor-web = "app.web.app:main"
 
 [tool.pyright]
 include = ["**/*.py"]
@@ -32,6 +36,7 @@ typeCheckingMode = "strict"
 dev = [
 	"pytest",
 	"pytest-asyncio",
+	"httpx",
 ]
 
 [tool.pytest.ini_options]

@@ -1,0 +1,47 @@
+:root {
+	--background: #f7f5f0;
+	--foreground: #26231f;
+	--muted: #6b645c;
+	--accent: #2f6f5f;
+	--panel: #fffdf8;
+	--border: #ded7cb;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--background);
+	color: var(--foreground);
+	font-family: "Source Serif Pro", "Iowan Old Style", Georgia, serif;
+	line-height: 1.6;
+}
+
+.page {
+	margin: 0 auto;
+	max-width: 60rem;
+	padding: 2rem 1.5rem 4rem;
+}
+
+.masthead h1 {
+	margin-bottom: 0.25rem;
+	font-size: 2rem;
+}
+
+.tagline,
+.empty-state {
+	color: var(--muted);
+}
+
+.empty-state {
+	border: 1px dashed var(--border);
+	border-radius: 0.5rem;
+	padding: 1.5rem;
+	text-align: center;
+}
+
+a {
+	color: var(--accent);
+}

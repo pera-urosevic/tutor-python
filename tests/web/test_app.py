@@ -1,0 +1,33 @@
+import tomllib
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.web.app import APP_TITLE
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_home_page_returns_title(client: TestClient) -> None:
+	response = client.get("/")
+
+	assert response.status_code == 200
+	assert response.headers["content-type"].startswith("text/html")
+	assert APP_TITLE in response.text
+
+
+def test_static_stylesheet_is_served(client: TestClient) -> None:
+	response = client.get("/static/style.css")
+
+	assert response.status_code == 200
+	assert response.headers["content-type"].startswith("text/css")
+	assert response.text
+
+
+def test_project_declares_both_scripts() -> None:
+	with (PROJECT_ROOT / "pyproject.toml").open("rb") as file:
+		pyproject = tomllib.load(file)
+
+	scripts = pyproject["project"]["scripts"]
+	assert scripts["tutor"] == "app.main:main"
+	assert scripts["tutor-web"] == "app.web.app:main"
