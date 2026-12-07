@@ -11,10 +11,10 @@ After the cursor moves, start a low-priority background worker that synthesizes 
 
 ## Checklist
 
-- [ ] Trigger prefetch on cursor movement without blocking navigation
-- [ ] Skip words whose WAV already exists in the cache
-- [ ] Use a separate worker group so prefetch does not cancel playback
-- [ ] Write the unit tests listed under Tests
+- [x] Trigger prefetch on cursor movement without blocking navigation
+- [x] Skip words whose WAV already exists in the cache
+- [x] Use a separate worker group so prefetch does not cancel playback
+- [x] Write the unit tests listed under Tests
 
 ## Verification
 
@@ -35,3 +35,8 @@ After the cursor moves, start a low-priority background worker that synthesizes 
 ## Notes
 
 Requires tasks 012 and 019. Prefetch is best-effort: swallow its errors. Run the project checks before completion.
+
+- Added `_prefetch_next_sentence` / `_prefetch` to `app/main.py`: cursor moves schedule a thread worker in group `prefetch` that synthesizes uncached words of the next sentence (`contextlib.suppress(Exception)` keeps it best-effort).
+- Added 4 tests to `tests/test_main.py` (worker start, cached words skipped, separate worker group, errors swallowed).
+- `uv run pytest tests/test_main.py` → 24 passed; `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright .` → clean.
+- Manual cache check (navigate forward, see WAVs appear) was not run in this environment.

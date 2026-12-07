@@ -1,3 +1,4 @@
+from contextlib import suppress
 from pathlib import Path
 
 from textual import work
@@ -5,12 +6,12 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 
-from app.audio import PlaybackResult, play, synthesize
+from app.audio import PlaybackResult, cache_path, play, synthesize
 from app.chains import lookup_gloss
 from app.config import Settings, load_config
 from app.db import Database
 from app.schemas import SentencePayload, StoryPayload, WordGloss
-from app.text import normalize
+from app.text import normalize, tokenize
 from app.widgets.inspector import IDLE_TEXT, Inspector, ShowGloss
 from app.widgets.reader import Reader
 
@@ -118,10 +119,12 @@ class TutorApp(App[None]):
 	def action_cursor_next(self) -> None:
 		self.reader.move_next()
 		self._sync_inspector()
+		self._prefetch_next_sentence()
 
 	def action_cursor_prev(self) -> None:
 		self.reader.move_prev()
 		self._sync_inspector()
+		self._prefetch_next_sentence()
 
 	def action_pronounce(self) -> None:
 		sentence = self.reader.selected_sentence
@@ -135,6 +138,30 @@ class TutorApp(App[None]):
 		if sentence is None:
 			return
 		self._read_sentence(sentence.text)
+
+	def _prefetch_next_sentence(self) -> None:
+		index = self.reader.sentence_index + 1
+		if 0 <= index < len(self.story.sentences):
+			self._prefetch(self.story.sentences[index])
+
+	@work(thread=True, exclusive=True, group="prefetch")
+	def _prefetch(self, sentence: SentencePayload) -> None:
+		with suppress(Exception):
+			words = dict.fromkeys(normalize(token) for token in tokenize(sentence.text))
+			for word in words:
+				if not word:
+					continue
+				cached = cache_path(
+					self.settings.cache_dir, word, self.settings.piper_voice, "piper"
+				)
+				if cached.is_file():
+					continue
+				synthesize(
+					word,
+					model=self.settings.piper_model,
+					voice=self.settings.piper_voice,
+					cache_dir=self.settings.cache_dir,
+				)
 
 	@work(thread=True, exclusive=True, group="speak")
 	def _pronounce(self, sentence: SentencePayload, token: str) -> None:

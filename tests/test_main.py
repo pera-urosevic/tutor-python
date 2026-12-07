@@ -8,6 +8,7 @@ import pytest
 from textual.binding import Binding
 from textual.widgets import Static
 
+from app.audio import cache_path
 from app.config import Settings
 from app.main import SAMPLE_STORY, TutorApp
 from app.schemas import SentencePayload, StoryPayload, WordGloss
@@ -33,6 +34,18 @@ def make_story() -> StoryPayload:
 	)
 
 
+def make_two_sentence_story() -> StoryPayload:
+	return StoryPayload(
+		title="Dos",
+		target_lang="es",
+		native_lang="en",
+		sentences=[
+			SentencePayload(text="uno hola", glosses=[]),
+			SentencePayload(text="la casa, casa!", glosses=[]),
+		],
+	)
+
+
 def make_settings(tmp_path: Path) -> Settings:
 	return Settings(
 		piper_model=str(tmp_path / "voice.onnx"),
@@ -44,6 +57,25 @@ def make_settings(tmp_path: Path) -> Settings:
 
 async def wait_for_workers(app: TutorApp) -> None:
 	await asyncio.gather(*(worker.wait() for worker in app.workers))
+
+
+def capture_workers(
+	app: TutorApp,
+	monkeypatch: pytest.MonkeyPatch,
+	*,
+	run: bool = False,
+) -> list[dict[str, object]]:
+	calls: list[dict[str, object]] = []
+
+	def fake_run_worker(work: object, **kwargs: object) -> MagicMock:
+		calls.append(kwargs)
+		if run:
+			assert callable(work)
+			work()
+		return MagicMock()
+
+	monkeypatch.setattr(app, "run_worker", fake_run_worker)
+	return calls
 
 
 def binding_actions() -> dict[str, str]:
@@ -315,6 +347,66 @@ async def test_read_sentence_toasts_when_audio_unavailable(
 		await pilot.press("s")
 		await wait_for_workers(app)
 	assert notices == [{"message": "Audio unavailable", "severity": "warning"}]
+
+
+async def test_cursor_move_starts_prefetch_worker(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_two_sentence_story(), settings=make_settings(tmp_path))
+	async with app.run_test():
+		calls = capture_workers(app, monkeypatch)
+		app.action_cursor_next()
+	assert calls[0]["group"] == "prefetch"
+	assert calls[0]["thread"] is True
+
+
+async def test_prefetch_skips_cached_words(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	settings = make_settings(tmp_path)
+	app = TutorApp(make_two_sentence_story(), settings=settings)
+	cached = cache_path(settings.cache_dir, "la", settings.piper_voice, "piper")
+	cached.parent.mkdir(parents=True)
+	cached.touch()
+	synthesize = MagicMock()
+	monkeypatch.setattr("app.main.synthesize", synthesize)
+	async with app.run_test():
+		capture_workers(app, monkeypatch, run=True)
+		app.action_cursor_next()
+	synthesize.assert_called_once_with(
+		"casa",
+		model=settings.piper_model,
+		voice=settings.piper_voice,
+		cache_dir=settings.cache_dir,
+	)
+
+
+async def test_prefetch_uses_own_worker_group(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_two_sentence_story(), settings=make_settings(tmp_path))
+	async with app.run_test():
+		calls = capture_workers(app, monkeypatch)
+		app.action_cursor_next()
+		app.action_pronounce()
+	groups = [call["group"] for call in calls]
+	assert groups == ["prefetch", "speak"]
+
+
+async def test_prefetch_swallows_errors(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_two_sentence_story(), settings=make_settings(tmp_path))
+	synthesize = MagicMock(side_effect=RuntimeError("boom"))
+	monkeypatch.setattr("app.main.synthesize", synthesize)
+	async with app.run_test():
+		capture_workers(app, monkeypatch, run=True)
+		app.action_cursor_next()
+	synthesize.assert_called_once()
 
 
 def test_main_module_calls_main() -> None:
