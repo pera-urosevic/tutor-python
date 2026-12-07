@@ -1,11 +1,21 @@
+import importlib
 import shutil
 import subprocess
+import wave
 from pathlib import Path
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
-from app.audio import cache_key, cache_path, synthesize
+from app.audio import (
+	cache_key,
+	cache_path,
+	play_wav,
+	read_wav,
+	sounddevice_available,
+	synthesize,
+)
 
 
 def _model(tmp_path: Path) -> Path:
@@ -30,6 +40,14 @@ def _failing_piper(command: list[str], **_: object) -> Mock:
 
 def _find_piper(_: str) -> str | None:
 	return "/usr/bin/piper"
+
+
+def _write_wav(path: Path, samples: list[int], sample_rate: int = 8000) -> None:
+	with wave.open(str(path), "wb") as wav_file:
+		wav_file.setnchannels(1)
+		wav_file.setsampwidth(2)
+		wav_file.setframerate(sample_rate)
+		wav_file.writeframes(np.array(samples, dtype="<i2").tobytes())
 
 
 def test_cache_key_is_stable() -> None:
@@ -113,3 +131,37 @@ def test_failed_synthesis_leaves_no_partial_wav(
 	assert result is None
 	assert not cache_path(tmp_path, "hola", "v", "piper").exists()
 	assert list((tmp_path / "audio").glob("*.wav")) == []
+
+
+def test_read_wav_returns_normalized_samples(tmp_path: Path) -> None:
+	path = tmp_path / "tone.wav"
+	_write_wav(path, [0, 16384, -16384, 32767, -32768])
+	samples, sample_rate = read_wav(path)
+	assert sample_rate == 8000
+	expected = np.array([0.0, 0.5, -0.5, 32767 / 32768, -1.0], dtype=np.float32)
+	np.testing.assert_allclose(samples, expected.reshape(-1, 1))
+
+
+def test_play_wav_plays_and_waits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	path = tmp_path / "tone.wav"
+	_write_wav(path, [0, 16384])
+	fake = Mock()
+	monkeypatch.setattr(importlib, "import_module", Mock(return_value=fake))
+	assert play_wav(path) is True
+	fake.play.assert_called_once()
+	fake.wait.assert_called_once()
+	assert fake.play.call_args is not None
+	samples, sample_rate = fake.play.call_args.args
+	assert sample_rate == 8000
+	assert samples.shape == (2, 1)
+
+
+def test_sounddevice_available_false_without_portaudio(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(
+		importlib,
+		"import_module",
+		Mock(side_effect=OSError("PortAudio library not found")),
+	)
+	assert sounddevice_available() is False

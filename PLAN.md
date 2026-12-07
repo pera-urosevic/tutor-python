@@ -57,6 +57,7 @@ class StoryPayload(BaseModel):
 ### 3. Audio Pipeline
 
 - **Fully offline:** Piper synthesizes WAV locally; `sounddevice` plays it. If PortAudio is unavailable, fall back to `mpv` when installed; otherwise disable audio with a visible notice.
+- **Playback API:** `read_wav(path)` reads PCM frames with `wave` into a float32 numpy array shaped `(frames, channels)`; `play_wav(path)` calls `sounddevice.play(samples, rate)` then `wait()` so playback finishes before returning. `sounddevice_available()` returns `False` when the import fails (missing PortAudio) instead of raising, so callers can fall back to `mpv` or silent mode.
 - **On demand + prefetch:** on selection, look up the cache key; if missing, synthesize in the background and prefetch the next sentence while the user reads.
 - **Cache:** `~/.cache/tutor/audio/<sha256(text|voice|engine)>.wav`. Hashing avoids collisions from punctuation, case, slashes, and homographs, and includes the voice because changing voice changes the audio.
 - **Worker:** `@work(thread=True, exclusive=True)` so rapid navigation cancels stale work instead of stacking playback. Thread workers never touch widgets directly; UI updates go through `call_from_thread` or `post_message`.

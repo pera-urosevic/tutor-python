@@ -1,9 +1,15 @@
 import hashlib
+import importlib
 import os
 import shutil
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
 
 
 def cache_key(text: str, voice: str, engine: str) -> str:
@@ -51,3 +57,41 @@ def synthesize(
 	finally:
 		temp_path.unlink(missing_ok=True)
 	return output
+
+
+def read_wav(path: str | Path) -> tuple[NDArray[np.float32], int]:
+	with wave.open(str(path), "rb") as wav_file:
+		channels = wav_file.getnchannels()
+		sample_width = wav_file.getsampwidth()
+		sample_rate = wav_file.getframerate()
+		frames = wav_file.readframes(wav_file.getnframes())
+	if sample_width == 1:
+		samples = (np.frombuffer(frames, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+	elif sample_width == 2:
+		samples = np.frombuffer(frames, dtype="<i2").astype(np.float32) / 32768.0
+	elif sample_width == 4:
+		samples = np.frombuffer(frames, dtype="<i4").astype(np.float32) / 2147483648.0
+	else:
+		raise ValueError(f"Unsupported WAV sample width: {sample_width}")
+	return samples.reshape(-1, channels), sample_rate
+
+
+def _load_sounddevice() -> Any | None:
+	try:
+		return importlib.import_module("sounddevice")
+	except ImportError, OSError:
+		return None
+
+
+def sounddevice_available() -> bool:
+	return _load_sounddevice() is not None
+
+
+def play_wav(path: str | Path) -> bool:
+	sounddevice = _load_sounddevice()
+	if sounddevice is None:
+		return False
+	samples, sample_rate = read_wav(path)
+	sounddevice.play(samples, sample_rate)
+	sounddevice.wait()
+	return True
