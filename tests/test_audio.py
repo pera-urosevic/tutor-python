@@ -9,8 +9,10 @@ import numpy as np
 import pytest
 
 from app.audio import (
+	PlaybackResult,
 	cache_key,
 	cache_path,
+	play,
 	play_wav,
 	read_wav,
 	sounddevice_available,
@@ -40,6 +42,14 @@ def _failing_piper(command: list[str], **_: object) -> Mock:
 
 def _find_piper(_: str) -> str | None:
 	return "/usr/bin/piper"
+
+
+def _find_mpv(_: str) -> str | None:
+	return "/usr/bin/mpv"
+
+
+def _no_player(_: str) -> str | None:
+	return None
 
 
 def _write_wav(path: Path, samples: list[int], sample_rate: int = 8000) -> None:
@@ -165,3 +175,66 @@ def test_sounddevice_available_false_without_portaudio(
 		Mock(side_effect=OSError("PortAudio library not found")),
 	)
 	assert sounddevice_available() is False
+
+
+def test_playback_result_members() -> None:
+	assert {member.name for member in PlaybackResult} == {"PLAYED", "NO_BACKEND", "FAILED"}
+
+
+def test_play_uses_sounddevice_when_available(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	path = tmp_path / "tone.wav"
+	_write_wav(path, [0, 16384])
+	fake = Mock()
+	mock_run = Mock()
+	monkeypatch.setattr(importlib, "import_module", Mock(return_value=fake))
+	monkeypatch.setattr(subprocess, "run", mock_run)
+	assert play(path) is PlaybackResult.PLAYED
+	fake.play.assert_called_once()
+	mock_run.assert_not_called()
+
+
+def test_play_falls_back_to_mpv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	path = tmp_path / "tone.wav"
+	_write_wav(path, [0, 16384])
+	monkeypatch.setattr(importlib, "import_module", Mock(side_effect=OSError("no PortAudio")))
+	monkeypatch.setattr(shutil, "which", _find_mpv)
+	mock_run = Mock(return_value=Mock(returncode=0))
+	monkeypatch.setattr(subprocess, "run", mock_run)
+	assert play(path) is PlaybackResult.PLAYED
+	assert mock_run.call_args is not None
+	command: list[str] = mock_run.call_args.args[0]
+	assert command == ["/usr/bin/mpv", "--no-video", str(path)]
+
+
+def test_play_returns_no_backend_without_players(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	path = tmp_path / "tone.wav"
+	_write_wav(path, [0, 16384])
+	monkeypatch.setattr(importlib, "import_module", Mock(side_effect=ImportError("no module")))
+	monkeypatch.setattr(shutil, "which", _no_player)
+	assert play(path) is PlaybackResult.NO_BACKEND
+
+
+def test_play_returns_failed_when_sounddevice_raises(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	path = tmp_path / "tone.wav"
+	_write_wav(path, [0, 16384])
+	fake = Mock()
+	fake.play.side_effect = RuntimeError("boom")
+	monkeypatch.setattr(importlib, "import_module", Mock(return_value=fake))
+	assert play(path) is PlaybackResult.FAILED
+
+
+def test_play_returns_failed_when_mpv_fails(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	path = tmp_path / "tone.wav"
+	_write_wav(path, [0, 16384])
+	monkeypatch.setattr(importlib, "import_module", Mock(side_effect=ImportError("no module")))
+	monkeypatch.setattr(shutil, "which", _find_mpv)
+	monkeypatch.setattr(subprocess, "run", Mock(return_value=Mock(returncode=1)))
+	assert play(path) is PlaybackResult.FAILED

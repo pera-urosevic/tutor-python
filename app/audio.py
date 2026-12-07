@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import wave
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -95,3 +96,28 @@ def play_wav(path: str | Path) -> bool:
 	sounddevice.play(samples, sample_rate)
 	sounddevice.wait()
 	return True
+
+
+class PlaybackResult(Enum):
+	PLAYED = "played"
+	NO_BACKEND = "no_backend"
+	FAILED = "failed"
+
+
+def play(path: str | Path) -> PlaybackResult:
+	try:
+		played = play_wav(path)
+	except Exception:
+		return PlaybackResult.FAILED
+	if played:
+		return PlaybackResult.PLAYED
+	mpv = shutil.which("mpv")
+	if mpv is None:
+		return PlaybackResult.NO_BACKEND
+	try:
+		result = subprocess.run([mpv, "--no-video", str(path)], check=False)
+	except OSError:
+		return PlaybackResult.FAILED
+	if result.returncode != 0:
+		return PlaybackResult.FAILED
+	return PlaybackResult.PLAYED
