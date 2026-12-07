@@ -45,6 +45,7 @@ class StoryPayload(BaseModel):
 - On a miss (unmapped inflection, punctuation, homograph), the fallback runs a contextual lookup with the full sentence: `prompt | chat_model.with_structured_output(WordGloss)`.
 - Plain chains have no built-in retry for malformed structured output, so the fallback wraps the call in `try/except` with one retry, then reports failure in the UI instead of crashing.
 - Results are cached in SQLite keyed by `(target_lang, native_lang, normalized_token, hash(sentence_context))`.
+- Prompt inputs use human-readable language names resolved with `langcodes` (`es` -> `Spanish`); config, SQLite, cache keys, and `StoryPayload` keep the raw language codes.
 
 ### 2. Interactive TUI Rendering (Textual)
 

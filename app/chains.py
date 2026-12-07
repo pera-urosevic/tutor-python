@@ -1,5 +1,6 @@
 import hashlib
 
+import langcodes
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
@@ -41,6 +42,13 @@ GLOSS_PROMPT = ChatPromptTemplate.from_messages(
 )
 
 
+def language_name(code: str) -> str:
+	try:
+		return langcodes.Language.get(code).display_name()
+	except ValueError:
+		return code
+
+
 def build_chat_model(settings: Settings) -> BaseChatModel:
 	return init_chat_model(settings.chat_model, model_provider="openai", base_url=settings.base_url)
 
@@ -49,8 +57,8 @@ def generate_story(settings: Settings, topic: str | None = None) -> StoryPayload
 	chain = STORY_PROMPT | build_chat_model(settings).with_structured_output(StoryPayload)
 	result = chain.invoke(
 		{
-			"target_lang": settings.target_lang,
-			"native_lang": settings.native_lang,
+			"target_lang": language_name(settings.target_lang),
+			"native_lang": language_name(settings.native_lang),
 			"topic": topic or "an everyday situation",
 		}
 	)
@@ -67,8 +75,8 @@ def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) ->
 		try:
 			result = chain.invoke(
 				{
-					"target_lang": settings.target_lang,
-					"native_lang": settings.native_lang,
+					"target_lang": language_name(settings.target_lang),
+					"native_lang": language_name(settings.native_lang),
 					"sentence": sentence,
 					"token": token,
 				}

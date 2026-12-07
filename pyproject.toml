@@ -10,6 +10,7 @@ dependencies = [
 	"pydantic",
 	"sounddevice",
 	"numpy",
+	"langcodes[data]",
 ]
 
 [build-system]

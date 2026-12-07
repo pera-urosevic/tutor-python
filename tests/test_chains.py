@@ -30,6 +30,14 @@ def _stub_chat_model(monkeypatch: pytest.MonkeyPatch, respond: Callable[[Any], A
 	monkeypatch.setattr(chains, "build_chat_model", MagicMock(return_value=model))
 
 
+def test_language_name_resolves_known_code() -> None:
+	assert chains.language_name("es") == "Spanish"
+
+
+def test_language_name_falls_back_to_code_when_invalid() -> None:
+	assert chains.language_name("not a code") == "not a code"
+
+
 def test_build_chat_model_passes_model_and_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
 	init = MagicMock()
 	monkeypatch.setattr(chains, "init_chat_model", init)
@@ -55,8 +63,8 @@ def test_generate_story_prompt_includes_languages_and_topic(
 
 	_stub_chat_model(monkeypatch, respond)
 	chains.generate_story(Settings(target_lang="de", native_lang="fr"), topic="a cat")
-	assert "Write the story in de." in prompts[0]
-	assert "Gloss every word in fr." in prompts[0]
+	assert "Write the story in German." in prompts[0]
+	assert "Gloss every word in French." in prompts[0]
 	assert "about a cat." in prompts[0]
 
 
@@ -136,6 +144,22 @@ def test_lookup_gloss_calls_model_with_context_and_caches(
 	assert "El niño corre." in prompts[0]
 	assert "corre" in prompts[0]
 	assert db.get_gloss("es", "en", "corre", _context_hash("El niño corre.")) is not None
+
+
+def test_lookup_gloss_prompt_includes_language_names(
+	db: Database,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	prompts: list[str] = []
+
+	def respond(prompt: Any) -> WordGloss:
+		prompts.append(str(prompt))
+		return _gloss()
+
+	_stub_chat_model(monkeypatch, respond)
+	chains.lookup_gloss(Settings(target_lang="es", native_lang="en"), db, "El niño corre.", "corre")
+	assert "The sentence is in Spanish" in prompts[0]
+	assert "gloss must be in English" in prompts[0]
 
 
 def test_lookup_gloss_different_sentence_misses_cache(
