@@ -14,6 +14,20 @@ function clearSelection(words) {
 	}
 }
 
+function playPronunciation(text) {
+	const player = document.getElementById("pronunciation");
+	if (!player || !text) {
+		return;
+	}
+	player.src = `/audio?text=${encodeURIComponent(text)}`;
+	player.play().catch(() => {});
+}
+
+function sentenceText(word) {
+	const sentence = word.closest(".sentence");
+	return sentence ? sentence.textContent : "";
+}
+
 function showIdle() {
 	const inspector = document.getElementById("inspector");
 	if (!inspector) {
@@ -67,6 +81,18 @@ document.addEventListener("keydown", (event) => {
 	} else if (event.key === "ArrowLeft" || event.key === "p") {
 		event.preventDefault();
 		selectWord(words, index <= 0 ? words[words.length - 1] : words[index - 1]);
+	} else if (event.key === "Enter" && !event.repeat) {
+		const word = words[index];
+		if (word) {
+			event.preventDefault();
+			playPronunciation(word.textContent);
+		}
+	} else if (event.key === "s" && !event.repeat) {
+		const word = words[index];
+		if (word) {
+			event.preventDefault();
+			playPronunciation(sentenceText(word));
+		}
 	} else if (event.key === "Escape") {
 		event.preventDefault();
 		clearSelection(words);

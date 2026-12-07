@@ -3,7 +3,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -12,8 +12,10 @@ from app.db import Database
 from app.schemas import StoryPayload
 from app.text import tokenize
 from app.web.service import (
+	AUDIO_ERROR_TEXT,
 	IDLE_TEXT,
 	LOOKUP_ERROR_TEXT,
+	audio_path,
 	find_gloss,
 	lookup_missing_gloss,
 )
@@ -91,6 +93,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			"oob_word": {"sentence": sentence, "token": token, "text": surface},
 		}
 		return templates.TemplateResponse(request, "partials/inspector.html", context)
+
+	@application.get("/audio")
+	def audio(text: str) -> Response:
+		cleaned = text.strip()
+		if not cleaned:
+			raise HTTPException(status_code=400, detail="The text parameter must not be empty")
+		path = audio_path(resolved_settings, cleaned)
+		if path is None:
+			return Response(AUDIO_ERROR_TEXT, status_code=503, media_type="text/plain")
+		return FileResponse(path, media_type="audio/wav")
 
 	return application
 

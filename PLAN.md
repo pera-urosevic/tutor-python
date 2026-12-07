@@ -46,6 +46,7 @@ class StoryPayload(BaseModel):
 - Plain chains have no built-in retry for malformed structured output, so the fallback wraps the call in `try/except` with one retry, then reports failure in the UI instead of crashing.
 - Results are cached in SQLite keyed by `(target_lang, native_lang, normalized_token, hash(sentence_context))`.
 - In the web app, `/select` (a sync `def`, so FastAPI runs it in a threadpool) falls back to `lookup_missing_gloss` on a miss and returns the inspector partial with the gloss; a failed lookup renders an error message with a retry control, and the request shows an HTMX loading state.
+- In the web app, `GET /audio?text=...` reuses `cache_path` when the WAV exists and otherwise calls `app.audio.synthesize` with the configured model, voice, and cache; it returns the WAV with `FileResponse`, a 400 for blank text, and a 503 with a message when synthesis is unavailable or fails. The browser plays the URL through a hidden `<audio>` element on `Enter` (word) and `s` (sentence), so server-side `sounddevice`/`mpv` playback is not used by the web UI.
 - Prompt inputs use human-readable language names resolved with `langcodes` (`es` -> `Spanish`); config, SQLite, cache keys, and `StoryPayload` keep the raw language codes.
 
 ### 2. Interactive TUI Rendering (Textual)
@@ -175,6 +176,8 @@ tests/               # mirrors app/; one test file per module
 ├── web/
 │   ├── conftest.py
 │   ├── test_app.py
+│   ├── test_audio.py
+│   ├── test_gloss_lookup.py
 │   ├── test_selection.py
 │   └── test_story_page.py
 └── widgets/
