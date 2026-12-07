@@ -1,19 +1,29 @@
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.config import Settings, load_config
 from app.db import Database
+from app.schemas import StoryPayload
 from app.text import tokenize
+from app.web.service import IDLE_TEXT, find_gloss
 
 APP_TITLE = "Tutor"
 PACKAGE_DIR = Path(__file__).parent
 TEMPLATES_DIR = PACKAGE_DIR / "templates"
 STATIC_DIR = PACKAGE_DIR / "static"
+
+
+def _latest_story(settings: Settings) -> StoryPayload | None:
+	database = Database(Path(settings.db_path))
+	try:
+		return database.latest_story()
+	finally:
+		database.close()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -25,11 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 	@application.get("/", response_class=HTMLResponse)
 	def index(request: Request) -> Response:
-		database = Database(Path(resolved_settings.db_path))
-		try:
-			story = database.latest_story()
-		finally:
-			database.close()
+		story = _latest_story(resolved_settings)
 		sentences = (
 			[
 				{"index": sentence_index, "tokens": tokenize(sentence.text)}
@@ -38,8 +44,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			if story is not None
 			else []
 		)
-		context = {"title": APP_TITLE, "story": story, "sentences": sentences}
+		context = {
+			"title": APP_TITLE,
+			"story": story,
+			"sentences": sentences,
+			"idle_text": IDLE_TEXT,
+		}
 		return templates.TemplateResponse(request, "index.html", context)
+
+	@application.post("/select", response_class=HTMLResponse)
+	def select(
+		request: Request,
+		sentence: int = Form(...),
+		token: int = Form(...),
+	) -> Response:
+		story = _latest_story(resolved_settings)
+		if story is None or not 0 <= sentence < len(story.sentences):
+			raise HTTPException(status_code=404, detail="Sentence not found")
+		selected_sentence = story.sentences[sentence]
+		tokens = tokenize(selected_sentence.text)
+		if not 0 <= token < len(tokens):
+			raise HTTPException(status_code=404, detail="Word not found")
+		surface = tokens[token]
+		context = {
+			"idle_text": IDLE_TEXT,
+			"gloss": find_gloss(selected_sentence, surface),
+			"oob_word": {"sentence": sentence, "token": token, "text": surface},
+		}
+		return templates.TemplateResponse(request, "partials/inspector.html", context)
 
 	return application
 

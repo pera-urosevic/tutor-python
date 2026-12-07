@@ -147,10 +147,14 @@ app/
 ├── web/
 │   ├── __init__.py
 │   ├── app.py       # FastAPI app factory + tutor-web entry point
+│   ├── service.py   # Story lookup and gloss matching for the web routes
 │   ├── templates/
 │   │   ├── base.html
-│   │   └── index.html
+│   │   ├── index.html
+│   │   └── partials/
+│   │       └── inspector.html
 │   └── static/
+│       ├── app.js
 │       └── style.css
 └── widgets/
     ├── __init__.py
@@ -170,6 +174,7 @@ tests/               # mirrors app/; one test file per module
 ├── web/
 │   ├── conftest.py
 │   ├── test_app.py
+│   ├── test_selection.py
 │   └── test_story_page.py
 └── widgets/
     ├── test_reader.py
@@ -179,7 +184,7 @@ tests/               # mirrors app/; one test file per module
 ## Dependencies & Entry Point
 
 - `pyproject.toml` dependencies: `textual`, `langchain`, `langchain-core`, `langchain-openai` (default provider), `pydantic`, `sounddevice`, `numpy`.
-- Web dependencies: `fastapi`, `uvicorn`, `jinja2` (templates), HTMX from the CDN in `base.html`.
+- Web dependencies: `fastapi`, `uvicorn`, `jinja2` (templates), `python-multipart` (form fields), HTMX from the CDN in `base.html`.
 - Dev dependencies (`[dependency-groups].dev`): `pytest`, `pytest-asyncio`, `httpx` (FastAPI test client).
 - `[project.scripts]` → `tutor = "app.main:main"` (plus `python -m app` via `__main__.py`); `tutor-web = "app.web.app:main"` launches the browser frontend with Uvicorn.
 - Piper is an external binary with a downloaded voice model; `sounddevice` needs PortAudio. Both are documented as system prerequisites so the app stays fully offline after setup.

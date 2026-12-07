@@ -48,16 +48,77 @@ body {
 	font-size: 1.25rem;
 }
 
+.layout {
+	display: flex;
+	gap: 2rem;
+	align-items: flex-start;
+}
+
+.layout .reader {
+	flex: 2 1 0;
+	min-width: 0;
+}
+
 .reader .sentence {
 	margin: 0 0 1rem;
 }
 
 .reader .word {
 	border-radius: 0.25rem;
+	cursor: pointer;
 }
 
 .reader .word:hover {
 	background: var(--panel);
+}
+
+.reader .word.selected {
+	background: var(--accent);
+	color: var(--panel);
+}
+
+.inspector {
+	flex: 1 1 16rem;
+	position: sticky;
+	top: 1rem;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	padding: 1rem 1.25rem;
+}
+
+.inspector-word {
+	margin: 0;
+	font-size: 1.5rem;
+}
+
+.inspector-translation {
+	margin: 0.25rem 0 1rem;
+	font-size: 1.15rem;
+}
+
+.inspector-details {
+	margin: 0;
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.25rem 0.75rem;
+}
+
+.inspector-details dt {
+	color: var(--muted);
+	font-size: 0.8rem;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+
+.inspector-details dd {
+	margin: 0;
+}
+
+.inspector-idle {
+	margin: 0;
+	color: var(--muted);
+	font-style: italic;
 }
 
 .tagline,
