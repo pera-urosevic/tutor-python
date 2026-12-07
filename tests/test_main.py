@@ -1,14 +1,17 @@
+import asyncio
 import runpy
 import tomllib
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import pytest
 from textual.binding import Binding
 from textual.widgets import Static
 
+from app.config import Settings
 from app.main import SAMPLE_STORY, TutorApp
 from app.schemas import SentencePayload, StoryPayload, WordGloss
-from app.widgets.inspector import IDLE_TEXT, Inspector
+from app.widgets.inspector import IDLE_TEXT, Inspector, ShowGloss
 from app.widgets.reader import Reader
 
 
@@ -30,6 +33,39 @@ def make_story() -> StoryPayload:
 	)
 
 
+def make_settings(tmp_path: Path) -> Settings:
+	return Settings(
+		piper_model=str(tmp_path / "voice.onnx"),
+		piper_voice="test-voice",
+		db_path=str(tmp_path / "tutor.db"),
+		cache_dir=str(tmp_path / "cache"),
+	)
+
+
+async def wait_for_workers(app: TutorApp) -> None:
+	await asyncio.gather(*(worker.wait() for worker in app.workers))
+
+
+def binding_actions() -> dict[str, str]:
+	actions: dict[str, str] = {}
+	for binding in TutorApp.BINDINGS:
+		if isinstance(binding, Binding):
+			actions[binding.key] = binding.action
+		else:
+			actions[binding[0]] = binding[1]
+	return actions
+
+
+def capture_show_gloss(monkeypatch: pytest.MonkeyPatch) -> list[ShowGloss]:
+	posted: list[ShowGloss] = []
+
+	def record(_inspector: Inspector, message: ShowGloss) -> None:
+		posted.append(message)
+
+	monkeypatch.setattr(Inspector, "on_show_gloss", record)
+	return posted
+
+
 async def test_mounts_reader_and_inspector() -> None:
 	app = TutorApp(SAMPLE_STORY)
 	async with app.run_test():
@@ -38,11 +74,13 @@ async def test_mounts_reader_and_inspector() -> None:
 
 
 def test_bindings_are_keyboard_only() -> None:
-	keys = {
-		binding.key if isinstance(binding, Binding) else binding[0] for binding in TutorApp.BINDINGS
-	}
+	keys = set(binding_actions())
 	assert {"q", "tab", "left", "right", "n", "p"} <= keys
 	assert all(not key.startswith(("mouse", "click")) for key in keys)
+
+
+def test_enter_is_bound_to_pronounce() -> None:
+	assert binding_actions()["enter"] == "pronounce"
 
 
 async def test_arrow_keys_move_reader_cursor() -> None:
@@ -95,6 +133,121 @@ async def test_selection_change_updates_inspector() -> None:
 		await pilot.press("right")
 		await pilot.pause()
 		assert IDLE_TEXT in str(inspector.content)
+
+
+async def test_enter_posts_loading_then_gloss(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_story(), settings=make_settings(tmp_path))
+	async with app.run_test() as pilot:
+		await pilot.press("right")
+		await pilot.pause()
+		posted = capture_show_gloss(monkeypatch)
+		await pilot.press("enter")
+		await wait_for_workers(app)
+		await pilot.pause()
+	assert [message.loading for message in posted] == [True, False]
+	resolved = posted[1]
+	assert resolved.gloss is not None
+	assert resolved.gloss.translation == "hello"
+
+
+async def test_enter_looks_up_missing_gloss(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	settings = make_settings(tmp_path)
+	app = TutorApp(make_story(), settings=settings)
+	gloss = WordGloss(surface="uno", lemma="uno", translation="one", pos="numeral")
+	lookup = MagicMock(return_value=gloss)
+	monkeypatch.setattr("app.main.lookup_gloss", lookup)
+	async with app.run_test() as pilot:
+		inspector = app.query_one(Inspector)
+		await pilot.press("enter")
+		await wait_for_workers(app)
+		await pilot.pause()
+		assert "one" in str(inspector.content)
+	lookup.assert_called_once()
+	args = lookup.call_args.args
+	assert args[0] == settings
+	assert args[1].path == Path(settings.db_path)
+	assert args[2:] == ("uno hola mundo", "uno")
+
+
+async def test_enter_posts_error_when_lookup_fails(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_story(), settings=make_settings(tmp_path))
+	monkeypatch.setattr("app.main.lookup_gloss", MagicMock(return_value=None))
+	async with app.run_test() as pilot:
+		posted = capture_show_gloss(monkeypatch)
+		await pilot.press("enter")
+		await wait_for_workers(app)
+		await pilot.pause()
+	assert [message.loading for message in posted] == [True, False]
+	assert posted[1].error is not None
+
+
+async def test_enter_synthesizes_and_plays_word(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	settings = make_settings(tmp_path)
+	app = TutorApp(make_story(), settings=settings)
+	wav = tmp_path / "hola.wav"
+	synthesize = MagicMock(return_value=wav)
+	play = MagicMock()
+	monkeypatch.setattr("app.main.synthesize", synthesize)
+	monkeypatch.setattr("app.main.play", play)
+	async with app.run_test() as pilot:
+		await pilot.press("right")
+		await pilot.press("enter")
+		await wait_for_workers(app)
+	synthesize.assert_called_once_with(
+		"hola",
+		model=settings.piper_model,
+		voice=settings.piper_voice,
+		cache_dir=settings.cache_dir,
+	)
+	play.assert_called_once_with(wav)
+
+
+async def test_enter_does_nothing_without_a_sentence(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	empty_story = StoryPayload(title="Vacío", target_lang="es", native_lang="en", sentences=[])
+	app = TutorApp(empty_story, settings=make_settings(tmp_path))
+	lookup = MagicMock()
+	synthesize = MagicMock()
+	monkeypatch.setattr("app.main.lookup_gloss", lookup)
+	monkeypatch.setattr("app.main.synthesize", synthesize)
+	async with app.run_test() as pilot:
+		await pilot.press("enter")
+		await wait_for_workers(app)
+	lookup.assert_not_called()
+	synthesize.assert_not_called()
+
+
+async def test_pronounce_worker_is_exclusive(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp(make_story(), settings=make_settings(tmp_path))
+	async with app.run_test():
+		calls: list[dict[str, object]] = []
+
+		def fake_run_worker(work: object, **kwargs: object) -> MagicMock:
+			calls.append(kwargs)
+			return MagicMock()
+
+		with monkeypatch.context() as patch:
+			patch.setattr(app, "run_worker", fake_run_worker)
+			app.action_pronounce()
+	assert calls[0]["exclusive"] is True
+	assert calls[0]["thread"] is True
 
 
 def test_main_module_calls_main() -> None:

@@ -1,7 +1,14 @@
+from pathlib import Path
+
+from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 
+from app.audio import play, synthesize
+from app.chains import lookup_gloss
+from app.config import Settings, load_config
+from app.db import Database
 from app.schemas import SentencePayload, StoryPayload, WordGloss
 from app.text import normalize
 from app.widgets.inspector import IDLE_TEXT, Inspector, ShowGloss
@@ -45,6 +52,14 @@ SAMPLE_STORY = StoryPayload(
 )
 
 
+def _find_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
+	surface = normalize(token)
+	for gloss in sentence.glosses:
+		if gloss.normalized_surface == surface:
+			return gloss
+	return None
+
+
 class FocusableInspector(Inspector):
 	"""Inspector that can receive keyboard focus."""
 
@@ -70,11 +85,18 @@ class TutorApp(App[None]):
 		Binding("right", "cursor_next", "Next word", priority=True),
 		Binding("n", "cursor_next", "Next word", priority=True),
 		Binding("p", "cursor_prev", "Previous word", priority=True),
+		Binding("enter", "pronounce", "Pronounce"),
 	]
 
-	def __init__(self, story: StoryPayload | None = None) -> None:
+	def __init__(
+		self,
+		story: StoryPayload | None = None,
+		*,
+		settings: Settings | None = None,
+	) -> None:
 		super().__init__()
 		self.story = story if story is not None else SAMPLE_STORY
+		self.settings = settings if settings is not None else Settings()
 
 	def compose(self) -> ComposeResult:
 		with Horizontal():
@@ -100,6 +122,48 @@ class TutorApp(App[None]):
 		self.reader.move_prev()
 		self._sync_inspector()
 
+	def action_pronounce(self) -> None:
+		sentence = self.reader.selected_sentence
+		token = self.reader.selected_token
+		if sentence is None or token is None:
+			return
+		self._pronounce(sentence, token)
+
+	@work(thread=True, exclusive=True)
+	def _pronounce(self, sentence: SentencePayload, token: str) -> None:
+		inspector = self.inspector
+		inspector.post_message(ShowGloss(loading=True))
+		gloss = _find_gloss(sentence, token)
+		if gloss is None:
+			gloss = self._lookup_gloss(sentence, token)
+		if gloss is None:
+			inspector.post_message(
+				ShowGloss(error=f"Could not gloss {token!r}. Press Enter to retry.")
+			)
+			return
+		inspector.post_message(ShowGloss(gloss))
+		self._play_word(token)
+
+	def _lookup_gloss(self, sentence: SentencePayload, token: str) -> WordGloss | None:
+		# SQLite connections are thread-bound, so the worker opens its own.
+		path = Path(self.settings.db_path).expanduser()
+		path.parent.mkdir(parents=True, exist_ok=True)
+		db = Database(path)
+		try:
+			return lookup_gloss(self.settings, db, sentence.text, token)
+		finally:
+			db.close()
+
+	def _play_word(self, token: str) -> None:
+		path = synthesize(
+			normalize(token),
+			model=self.settings.piper_model,
+			voice=self.settings.piper_voice,
+			cache_dir=self.settings.cache_dir,
+		)
+		if path is not None:
+			play(path)
+
 	def _sync_inspector(self) -> None:
 		gloss = self._selected_gloss()
 		if gloss is None:
@@ -112,15 +176,11 @@ class TutorApp(App[None]):
 		token = self.reader.selected_token
 		if sentence is None or token is None:
 			return None
-		surface = normalize(token)
-		for gloss in sentence.glosses:
-			if gloss.normalized_surface == surface:
-				return gloss
-		return None
+		return _find_gloss(sentence, token)
 
 
 def main() -> None:
-	TutorApp(SAMPLE_STORY).run()
+	TutorApp(SAMPLE_STORY, settings=load_config()).run()
 
 
 if __name__ == "__main__":
