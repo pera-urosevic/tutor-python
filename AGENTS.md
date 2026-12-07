@@ -1,7 +1,7 @@
 # Project Agent Instructions
 
 - Generated Python code in this repository must be checked before completion.
-- No unit tests will be created
+- Unit tests will be created for each feature
 - Only user can add `# type: ignore` and similar comments
 - Project uses `uv`
 

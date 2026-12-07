@@ -7,18 +7,30 @@ Add `app/text.py` with `tokenize(text)` and `normalize(token)`. The reader uses 
 ## Files
 
 - `app/text.py`
+- `tests/test_text.py`
 
 ## Checklist
 
 - [x] Implement `tokenize(text)` splitting on whitespace without dropping punctuation
 - [x] Implement `normalize(token)` lowercasing and stripping surrounding punctuation
 - [x] Confirm punctuation-attached tokens normalize to the bare word
+- [x] Unit tests in `tests/test_text.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `python3 -c "from app.text import tokenize, normalize; assert tokenize('Hola, mundo.') == ['Hola,', 'mundo.']; assert normalize('Hola,') == 'hola'"`
 - Expect: `exit 0`
 - Manual: `none`
+
+## Tests
+
+- File: `tests/test_text.py`
+- Command: `uv run pytest tests/test_text.py`
+- Cases:
+  - `tokenize` splits on whitespace and keeps punctuation attached
+  - `tokenize` collapses repeated whitespace and returns `[]` for empty text
+  - `normalize` lowercases and strips surrounding ASCII punctuation
+  - `normalize` keeps accents and inner apostrophes
 
 ## Notes
 

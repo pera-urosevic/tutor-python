@@ -7,6 +7,7 @@ Add `lookup_gloss(settings, db, sentence, token)` to `app/chains.py`: return a c
 ## Files
 
 - `app/chains.py`
+- `tests/test_chains.py`
 
 ## Checklist
 
@@ -14,12 +15,24 @@ Add `lookup_gloss(settings, db, sentence, token)` to `app/chains.py`: return a c
 - [x] Return the cached gloss on a database hit
 - [x] On a miss, run `prompt | build_chat_model(settings).with_structured_output(WordGloss)` with one retry
 - [x] Cache and return the gloss, or return `None` after the second failure
+- [x] Unit tests in `tests/test_chains.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `none`
 - Expect: `manual`
 - Manual: With a local model running, look up an unmapped inflection twice and confirm the second call is served from SQLite.
+
+## Tests
+
+- File: `tests/test_chains.py`
+- Command: `uv run pytest tests/test_chains.py`
+- Cases:
+  - a cached gloss is returned without calling the model
+  - a miss calls the model with the full sentence and token, then caches the result
+  - a different sentence context misses the cache
+  - one failure is retried and the second attempt succeeds
+  - two failures return `None` and cache nothing
 
 ## Notes
 

@@ -7,6 +7,7 @@ Add `app/db.py` with a `Database` class that opens a SQLite connection, creates 
 ## Files
 
 - `app/db.py`
+- `tests/test_db.py`
 
 ## Checklist
 
@@ -14,12 +15,23 @@ Add `app/db.py` with a `Database` class that opens a SQLite connection, creates 
 - [x] Create the three tables exactly as specified in PLAN.md
 - [x] Guard schema creation on `PRAGMA user_version` and set it to `1` afterward
 - [x] Confirm a fresh temporary database initializes cleanly
+- [x] Unit tests in `tests/test_db.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `python3 -c "import pathlib, tempfile; from app.db import Database; p = pathlib.Path(tempfile.mkdtemp()) / 't.db'; db = Database(p); db.close(); print('ok')"`
 - Expect: `output contains ok`
 - Manual: `none`
+
+## Tests
+
+- File: `tests/test_db.py`
+- Command: `uv run pytest tests/test_db.py`
+- Cases:
+  - a fresh database creates the `stories`, `glosses`, and `audio` tables
+  - `PRAGMA user_version` is set to `1`
+  - reopening an existing database is idempotent and keeps its data
+  - `close()` releases the connection
 
 ## Notes
 

@@ -7,6 +7,7 @@ Create `app/widgets/inspector.py` with an `Inspector` widget and a `ShowGloss` m
 ## Files
 
 - `app/widgets/inspector.py`
+- `tests/widgets/test_inspector.py`
 
 ## Checklist
 
@@ -14,12 +15,24 @@ Create `app/widgets/inspector.py` with an `Inspector` widget and a `ShowGloss` m
 - [ ] Define a `ShowGloss` message carrying an optional gloss, a loading flag, and an optional error
 - [ ] Render every `WordGloss` field with a placeholder for missing pronunciation
 - [ ] Render the loading and error states
+- [ ] Write the unit tests listed under Tests
 
 ## Verification
 
 - Command: `python3 -c "from app.widgets.inspector import Inspector, ShowGloss; print('ok')"`
 - Expect: `output contains ok`
 - Manual: Send a `ShowGloss` message from the app and confirm each state renders.
+
+## Tests
+
+- File: `tests/widgets/test_inspector.py`
+- Command: `uv run pytest tests/widgets/test_inspector.py`
+- Cases (using `App.run_test()` with a host app):
+  - `ShowGloss` carries the gloss, loading flag, and error
+  - lemma, translation, part of speech, and pronunciation are rendered
+  - a missing pronunciation renders a placeholder
+  - the loading state renders
+  - the error state renders
 
 ## Notes
 

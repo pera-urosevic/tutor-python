@@ -7,18 +7,29 @@ Add `get_audio_path(cache_key)` and `put_audio(...)` to `Database` so synthesize
 ## Files
 
 - `app/db.py`
+- `tests/test_db.py`
 
 ## Checklist
 
 - [x] Add `put_audio(cache_key, path, text, voice, engine)` with `INSERT OR REPLACE`
 - [x] Add `get_audio_path(cache_key)` returning `str | None`
 - [x] Confirm an unknown key returns `None`
+- [x] Unit tests in `tests/test_db.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `python3 -c "import pathlib, tempfile; from app.db import Database; db = Database(pathlib.Path(tempfile.mkdtemp()) / 't.db'); assert db.get_audio_path('missing') is None; db.put_audio('k', '/tmp/a.wav', 'hola', 'v', 'piper'); assert db.get_audio_path('k') == '/tmp/a.wav'; db.close()"`
 - Expect: `exit 0`
 - Manual: `none`
+
+## Tests
+
+- File: `tests/test_db.py`
+- Command: `uv run pytest tests/test_db.py`
+- Cases:
+  - an unknown cache key returns `None`
+  - `put_audio()`/`get_audio_path()` round-trip
+  - storing the same key again replaces the path
 
 ## Notes
 

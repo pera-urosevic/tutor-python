@@ -9,6 +9,9 @@ Add user-visible failure handling across the app: LLM errors show a toast plus a
 - `app/main.py`
 - `app/audio.py`
 - `app/db.py`
+- `tests/test_main.py`
+- `tests/test_audio.py`
+- `tests/test_db.py`
 
 ## Checklist
 
@@ -16,12 +19,23 @@ Add user-visible failure handling across the app: LLM errors show a toast plus a
 - [ ] Show a toast on TTS/playback failures and keep navigation working
 - [ ] Display a silent-mode notice when no audio backend is available
 - [ ] Log SQLite errors instead of raising them into the UI
+- [ ] Write the unit tests listed under Tests
 
 ## Verification
 
 - Command: `none`
 - Expect: `manual`
 - Manual: Stop the local model server and press Enter; rename the Piper binary; hide PortAudio. The app must stay responsive and show the matching notice each time.
+
+## Tests
+
+- Files: `tests/test_main.py`, `tests/test_audio.py`, `tests/test_db.py`
+- Command: `uv run pytest`
+- Cases:
+  - an LLM error shows a toast and a retry hint in the inspector, and the app keeps running
+  - a TTS/playback failure shows a toast while navigation still works
+  - no audio backend starts silent mode with a visible notice
+  - a SQLite error is logged instead of escaping into the UI
 
 ## Notes
 

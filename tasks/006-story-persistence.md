@@ -7,18 +7,29 @@ Add `save_story(story)` and `latest_story()` to `Database`, storing `StoryPayloa
 ## Files
 
 - `app/db.py`
+- `tests/test_db.py`
 
 ## Checklist
 
 - [x] Add `save_story(story)` inserting title, both languages, the JSON payload, and a UTC timestamp
 - [x] Add `latest_story()` returning the newest row as `StoryPayload | None`
 - [x] Round-trip a sample story through a temporary database
+- [x] Unit tests in `tests/test_db.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `python3 -c "import pathlib, tempfile; from app.db import Database; from app.schemas import StoryPayload; s = StoryPayload(title='t', target_lang='es', native_lang='en', sentences=[]); db = Database(pathlib.Path(tempfile.mkdtemp()) / 't.db'); db.save_story(s); assert db.latest_story() == s; db.close()"`
 - Expect: `exit 0`
 - Manual: `none`
+
+## Tests
+
+- File: `tests/test_db.py`
+- Command: `uv run pytest tests/test_db.py`
+- Cases:
+  - `latest_story()` returns `None` on an empty database
+  - a saved story round-trips through `save_story()`/`latest_story()`
+  - the newest saved story wins
 
 ## Notes
 

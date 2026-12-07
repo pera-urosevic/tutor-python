@@ -7,6 +7,7 @@ Add `app/config.py` with a `Settings` dataclass and a `load_config()` function t
 ## Files
 
 - `app/config.py`
+- `tests/test_config.py`
 
 ## Checklist
 
@@ -14,12 +15,24 @@ Add `app/config.py` with a `Settings` dataclass and a `load_config()` function t
 - [x] Implement `load_config()` merging defaults, the TOML file, and `TUTOR_*` environment variables
 - [x] Expand `~` in path-valued fields
 - [x] Confirm defaults load when no config file exists
+- [x] Unit tests in `tests/test_config.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `python3 -c "from app.config import load_config; c = load_config(); print(c.target_lang, c.db_path)"`
 - Expect: `exit 0`
 - Manual: `none`
+
+## Tests
+
+- File: `tests/test_config.py`
+- Command: `uv run pytest tests/test_config.py`
+- Cases:
+  - defaults load when no config file exists (`target_lang == "es"`, `chat_model == "openai:gemma4"`)
+  - TOML file values override defaults
+  - `TUTOR_*` environment variables override TOML values
+  - non-string TOML values are ignored
+  - `~` is expanded in `piper_model`, `db_path`, and `cache_dir`
 
 ## Notes
 

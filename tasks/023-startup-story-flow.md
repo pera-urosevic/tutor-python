@@ -7,6 +7,7 @@ Replace the sample story in `TutorApp` with the real startup flow: load the late
 ## Files
 
 - `app/main.py`
+- `tests/test_main.py`
 
 ## Checklist
 
@@ -14,12 +15,23 @@ Replace the sample story in `TutorApp` with the real startup flow: load the late
 - [ ] Otherwise generate a story with `generate_story(load_config())` and persist it
 - [ ] Bind a key to generate and save a fresh story
 - [ ] Show a toast and keep the previous story when generation fails
+- [ ] Write the unit tests listed under Tests
 
 ## Verification
 
 - Command: `none`
 - Expect: `manual`
 - Manual: Delete the database, launch the app with a local model running, and confirm a story is generated and saved; relaunch and confirm it is loaded from SQLite without calling the model.
+
+## Tests
+
+- File: `tests/test_main.py`
+- Command: `uv run pytest tests/test_main.py`
+- Cases (LLM and database mocked):
+  - `latest_story()` is shown on mount when present, without calling the model
+  - an empty database generates a story and saves it
+  - the regenerate key generates and saves a fresh story
+  - a generation failure shows a toast and keeps the previous story
 
 ## Notes
 

@@ -120,6 +120,15 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 
 ---
 
+## Testing
+
+- **Framework:** `pytest` as a dev dependency in `[dependency-groups].dev`, with `pytest-asyncio` for async Textual tests. Run the suite with `uv run pytest`.
+- **Every feature ships tests:** a task is not complete until its test file passes. Tasks with manual verification still require the automated tests listed in their `Tests` section.
+- **Isolated and fast:** LLM calls, Piper, `sounddevice`/`mpv`, and subprocesses are mocked or faked. The suite needs no network, no audio device, no Piper binary, and no model server.
+- **Fixtures:** SQLite tests use a temporary database from pytest's `tmp_path`; configuration tests isolate `HOME` and `TUTOR_*` variables with `monkeypatch`.
+- **UI:** Textual widgets and app flows are exercised with `App.run_test()`/Pilot where practical.
+- **Required checks for every task:** `uv run pytest`, `ruff check .`, `ruff format --check .`, and `pyright .`.
+
 ## Module Layout
 
 ```text
@@ -137,11 +146,26 @@ app/
     ├── __init__.py
     ├── reader.py    # Keyboard-selectable story view
     └── inspector.py # Translation & grammar side panel
+
+tests/               # mirrors app/; one test file per module
+├── conftest.py      # shared fixtures (temporary Database)
+├── test_package.py
+├── test_config.py
+├── test_schemas.py
+├── test_text.py
+├── test_db.py
+├── test_chains.py
+├── test_audio.py
+├── test_main.py
+└── widgets/
+    ├── test_reader.py
+    └── test_inspector.py
 ```
 
 ## Dependencies & Entry Point
 
 - `pyproject.toml` dependencies: `textual`, `langchain`, `langchain-core`, `langchain-openai` (default provider), `pydantic`, `sounddevice`, `numpy`.
+- Dev dependencies (`[dependency-groups].dev`): `pytest`, `pytest-asyncio`.
 - `[project.scripts]` → `tutor = "app.main:main"` (plus `python -m app` via `__main__.py`).
 - Piper is an external binary with a downloaded voice model; `sounddevice` needs PortAudio. Both are documented as system prerequisites so the app stays fully offline after setup.
 - `requires-python = ">=3.15"` stays as configured.

@@ -7,18 +7,31 @@ Add `generate_story(settings, topic=None)` to `app/chains.py`: build a prompt fo
 ## Files
 
 - `app/chains.py`
+- `tests/test_chains.py`
 
 ## Checklist
 
 - [x] Write a prompt requesting a short story plus one `WordGloss` per word, using `target_lang` and `native_lang`
 - [x] Compose `prompt | build_chat_model(settings).with_structured_output(StoryPayload)`
 - [x] Invoke the chain and return the parsed `StoryPayload`
+- [x] Unit tests in `tests/test_chains.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `none`
 - Expect: `manual`
 - Manual: With a local OpenAI-compatible server running and `OPENAI_BASE_URL`/`OPENAI_API_KEY` set, call `generate_story(load_config())` and confirm it returns a title and non-empty sentences.
+
+## Tests
+
+- File: `tests/test_chains.py`
+- Command: `uv run pytest tests/test_chains.py`
+- Cases:
+  - the rendered prompt includes the target language, native language, and topic
+  - structured output is bound to `StoryPayload`
+  - the validated `StoryPayload` is returned
+  - a dict result is validated into `StoryPayload`
+  - model exceptions propagate (the UI handles them later)
 
 ## Notes
 

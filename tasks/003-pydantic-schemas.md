@@ -7,6 +7,7 @@ Add `app/schemas.py` with the `WordGloss`, `SentencePayload`, and `StoryPayload`
 ## Files
 
 - `app/schemas.py`
+- `tests/test_schemas.py`
 
 ## Checklist
 
@@ -15,12 +16,24 @@ Add `app/schemas.py` with the `WordGloss`, `SentencePayload`, and `StoryPayload`
 - [x] Define `StoryPayload` with `title`, `target_lang`, `native_lang`, and `sentences`
 - [x] Add `WordGloss.normalized_surface` returning the lowercased, punctuation-stripped surface
 - [x] Validate a sample payload
+- [x] Unit tests in `tests/test_schemas.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `python3 -c "from app.schemas import StoryPayload; s = StoryPayload(title='t', target_lang='es', native_lang='en', sentences=[{'text': 'Hola, mundo.', 'glosses': [{'surface': 'Hola,', 'lemma': 'hola', 'translation': 'hello', 'pos': 'INTJ'}]}]); assert s.sentences[0].glosses[0].normalized_surface == 'hola'"`
 - Expect: `exit 0`
 - Manual: `none`
+
+## Tests
+
+- File: `tests/test_schemas.py`
+- Command: `uv run pytest tests/test_schemas.py`
+- Cases:
+  - required `WordGloss` fields are enforced and `pronunciation` defaults to `None`
+  - `normalized_surface` lowercases and strips ASCII punctuation
+  - `SentencePayload` nests `WordGloss` objects
+  - `StoryPayload` round-trips through `model_dump_json()`/`model_validate_json()`
+  - a missing required field raises `ValidationError`
 
 ## Notes
 

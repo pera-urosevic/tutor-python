@@ -1,0 +1,127 @@
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from app.db import Database
+from app.schemas import SentencePayload, StoryPayload, WordGloss
+
+
+def _story(title: str = "El gato") -> StoryPayload:
+	return StoryPayload(
+		title=title,
+		target_lang="es",
+		native_lang="en",
+		sentences=[
+			SentencePayload(
+				text="El gato duerme.",
+				glosses=[
+					WordGloss(surface="El", lemma="el", translation="the", pos="DET"),
+					WordGloss(surface="gato", lemma="gato", translation="cat", pos="NOUN"),
+				],
+			)
+		],
+	)
+
+
+def _gloss() -> WordGloss:
+	return WordGloss(surface="corre", lemma="correr", translation="runs", pos="VERB")
+
+
+def test_creates_expected_tables(db: Database) -> None:
+	rows = db.connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+	names = {row[0] for row in rows}
+	assert {"stories", "glosses", "audio"} <= names
+
+
+def test_sets_user_version(db: Database) -> None:
+	row = db.connection.execute("PRAGMA user_version").fetchone()
+	assert row is not None
+	assert row[0] == 1
+
+
+def test_reopening_keeps_data_and_version(tmp_path: Path) -> None:
+	path = tmp_path / "tutor.db"
+	first = Database(path)
+	first.save_story(_story())
+	first.close()
+	second = Database(path)
+	try:
+		assert second.latest_story() == _story()
+		row = second.connection.execute("PRAGMA user_version").fetchone()
+		assert row is not None
+		assert row[0] == 1
+	finally:
+		second.close()
+
+
+def test_close_releases_connection(tmp_path: Path) -> None:
+	database = Database(tmp_path / "tutor.db")
+	database.close()
+	with pytest.raises(sqlite3.ProgrammingError):
+		database.connection.execute("SELECT 1")
+
+
+def test_latest_story_is_none_initially(db: Database) -> None:
+	assert db.latest_story() is None
+
+
+def test_story_round_trip(db: Database) -> None:
+	db.save_story(_story())
+	assert db.latest_story() == _story()
+
+
+def test_latest_story_returns_newest(db: Database) -> None:
+	db.save_story(_story("primero"))
+	db.save_story(_story("segundo"))
+	latest = db.latest_story()
+	assert latest is not None
+	assert latest.title == "segundo"
+
+
+def test_gloss_round_trip(db: Database) -> None:
+	db.put_gloss("es", "en", "corre", "ctx1", _gloss())
+	assert db.get_gloss("es", "en", "corre", "ctx1") == _gloss()
+
+
+def test_gloss_misses_for_different_context(db: Database) -> None:
+	db.put_gloss("es", "en", "corre", "ctx1", _gloss())
+	assert db.get_gloss("es", "en", "corre", "ctx2") is None
+
+
+def test_put_gloss_replaces_existing(db: Database) -> None:
+	db.put_gloss("es", "en", "corre", "ctx1", _gloss())
+	replacement = WordGloss(surface="corre", lemma="correr", translation="is running", pos="VERB")
+	db.put_gloss("es", "en", "corre", "ctx1", replacement)
+	stored = db.get_gloss("es", "en", "corre", "ctx1")
+	assert stored is not None
+	assert stored.translation == "is running"
+
+
+def test_pronunciation_is_not_persisted(db: Database) -> None:
+	gloss = WordGloss(
+		surface="corre",
+		lemma="correr",
+		translation="runs",
+		pos="VERB",
+		pronunciation="KOH-rreh",
+	)
+	db.put_gloss("es", "en", "corre", "ctx1", gloss)
+	stored = db.get_gloss("es", "en", "corre", "ctx1")
+	assert stored is not None
+	assert stored.pronunciation is None
+
+
+def test_audio_path_missing_returns_none(db: Database) -> None:
+	assert db.get_audio_path("missing") is None
+
+
+def test_audio_round_trip(db: Database) -> None:
+	db.put_audio("key", "/tmp/a.wav", "hola", "voice", "piper")
+	assert db.get_audio_path("key") == "/tmp/a.wav"
+
+
+def test_put_audio_replaces_existing(db: Database) -> None:
+	db.put_audio("key", "/tmp/a.wav", "hola", "voice", "piper")
+	db.put_audio("key", "/tmp/b.wav", "hola", "voice", "piper")
+	assert db.get_audio_path("key") == "/tmp/b.wav"

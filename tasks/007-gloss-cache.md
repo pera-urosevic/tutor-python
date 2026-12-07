@@ -7,18 +7,30 @@ Add `get_gloss(...)` and `put_gloss(...)` to `Database` keyed by `(target_lang, 
 ## Files
 
 - `app/db.py`
+- `tests/test_db.py`
 
 ## Checklist
 
 - [x] Add `put_gloss(...)` using `INSERT OR REPLACE`
 - [x] Add `get_gloss(...)` returning `WordGloss | None`
 - [x] Round-trip a gloss and confirm a different context hash misses
+- [x] Unit tests in `tests/test_db.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `python3 -c "import pathlib, tempfile; from app.db import Database; from app.schemas import WordGloss; g = WordGloss(surface='corre', lemma='correr', translation='runs', pos='VERB'); db = Database(pathlib.Path(tempfile.mkdtemp()) / 't.db'); db.put_gloss('es', 'en', 'corre', 'ctx1', g); assert db.get_gloss('es', 'en', 'corre', 'ctx1') == g; assert db.get_gloss('es', 'en', 'corre', 'ctx2') is None; db.close()"`
 - Expect: `exit 0`
 - Manual: `none`
+
+## Tests
+
+- File: `tests/test_db.py`
+- Command: `uv run pytest tests/test_db.py`
+- Cases:
+  - `put_gloss()`/`get_gloss()` round-trip on the same key
+  - a different context hash misses
+  - storing the same key again replaces the row
+  - `pronunciation` is not persisted and comes back as `None`
 
 ## Notes
 

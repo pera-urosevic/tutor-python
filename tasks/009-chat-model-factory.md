@@ -7,18 +7,28 @@ Add `build_chat_model(settings)` to `app/chains.py` returning a LangChain chat m
 ## Files
 
 - `app/chains.py`
+- `tests/test_chains.py`
 
 ## Checklist
 
 - [x] Import `init_chat_model` from `langchain.chat_models`
 - [x] Implement `build_chat_model(settings)` passing the model string and `base_url`
 - [x] Confirm the factory returns a chat model without contacting the server
+- [x] Unit tests in `tests/test_chains.py` (backfilled by `tasks/backfill-tests.md`)
 
 ## Verification
 
 - Command: `python3 -c "from app.chains import build_chat_model; from app.config import load_config; print(type(build_chat_model(load_config())).__name__)"`
 - Expect: `output contains ChatOpenAI`
 - Manual: `none`
+
+## Tests
+
+- File: `tests/test_chains.py`
+- Command: `uv run pytest tests/test_chains.py`
+- Cases:
+  - `build_chat_model()` calls `init_chat_model()` with `settings.chat_model` and `base_url`
+  - constructing the model performs no server request (the provider is mocked)
 
 ## Notes
 

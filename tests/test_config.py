@@ -1,0 +1,61 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from app.config import load_config
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	monkeypatch.setenv("HOME", str(tmp_path))
+	for key in list(os.environ):
+		if key.startswith("TUTOR_"):
+			monkeypatch.delenv(key)
+
+
+def _write_config(content: str) -> None:
+	config_dir = Path("~/.config/tutor").expanduser()
+	config_dir.mkdir(parents=True)
+	(config_dir / "config.toml").write_text(content)
+
+
+def test_defaults_without_config_file() -> None:
+	settings = load_config()
+	assert settings.target_lang == "es"
+	assert settings.native_lang == "en"
+	assert settings.chat_model == "openai:gemma4"
+	assert settings.piper_voice == "en_US-lessac-medium"
+	assert settings.db_path == str(Path("~/.local/share/tutor/tutor.db").expanduser())
+
+
+def test_toml_values_override_defaults() -> None:
+	_write_config('target_lang = "de"\nnative_lang = "it"\n')
+	settings = load_config()
+	assert settings.target_lang == "de"
+	assert settings.native_lang == "it"
+	assert settings.chat_model == "openai:gemma4"
+
+
+def test_environment_overrides_toml(monkeypatch: pytest.MonkeyPatch) -> None:
+	_write_config('target_lang = "de"\n')
+	monkeypatch.setenv("TUTOR_TARGET_LANG", "fr")
+	assert load_config().target_lang == "fr"
+
+
+def test_non_string_toml_values_are_ignored() -> None:
+	_write_config("target_lang = 42\n")
+	assert load_config().target_lang == "es"
+
+
+def test_tilde_is_expanded_in_path_fields(
+	monkeypatch: pytest.MonkeyPatch,
+	tmp_path: Path,
+) -> None:
+	monkeypatch.setenv("TUTOR_PIPER_MODEL", "~/voice.onnx")
+	monkeypatch.setenv("TUTOR_DB_PATH", "~/tutor.db")
+	monkeypatch.setenv("TUTOR_CACHE_DIR", "~/cache")
+	settings = load_config()
+	assert settings.piper_model == str(tmp_path / "voice.onnx")
+	assert settings.db_path == str(tmp_path / "tutor.db")
+	assert settings.cache_dir == str(tmp_path / "cache")
