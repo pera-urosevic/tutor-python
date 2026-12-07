@@ -1,4 +1,4 @@
-# Add contextual gloss fallback
+# Add contextual gloss fallback [DONE]
 
 ## Description
 
@@ -10,10 +10,10 @@ Add `lookup_gloss(settings, db, sentence, token)` to `app/chains.py`: return a c
 
 ## Checklist
 
-- [ ] Compute `context_hash` from the sentence text
-- [ ] Return the cached gloss on a database hit
-- [ ] On a miss, run `prompt | build_chat_model(settings).with_structured_output(WordGloss)` with one retry
-- [ ] Cache and return the gloss, or return `None` after the second failure
+- [x] Compute `context_hash` from the sentence text
+- [x] Return the cached gloss on a database hit
+- [x] On a miss, run `prompt | build_chat_model(settings).with_structured_output(WordGloss)` with one retry
+- [x] Cache and return the gloss, or return `None` after the second failure
 
 ## Verification
 
@@ -24,3 +24,5 @@ Add `lookup_gloss(settings, db, sentence, token)` to `app/chains.py`: return a c
 ## Notes
 
 Requires tasks 007 and 009. Do not let a model error escape to the UI from here. Run the project checks before completion.
+
+- Items 1-4: added `import hashlib`, `Database`/`WordGloss` imports, `GLOSS_PROMPT`, and `lookup_gloss(settings, db, sentence, token)` in `app/chains.py` (`context_hash = sha256(sentence)`, early return on a SQLite hit, two-attempt `try/except` around `GLOSS_PROMPT | build_chat_model(settings).with_structured_output(WordGloss)`, cache on success, `None` after the second failure). Checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright .` → all pass. Local check (pre-seeded cache row) → `cache hit ok`. Manual: with `Gemma4` on llama-swap, `"El niño corría por el parque."`/`"corría"` → first call glossed by the model and stored; second call with `build_chat_model` patched to raise returned the SQLite row (no pronunciation, as it is not persisted). Note: ruff flagged `S112` for `continue` in `except`; restructured to `gloss = None` + `if gloss is not None`.

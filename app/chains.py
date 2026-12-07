@@ -1,9 +1,12 @@
+import hashlib
+
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
 
 from app.config import Settings
-from app.schemas import StoryPayload
+from app.db import Database
+from app.schemas import StoryPayload, WordGloss
 
 STORY_PROMPT = ChatPromptTemplate.from_messages(
 	[
@@ -22,6 +25,21 @@ STORY_PROMPT = ChatPromptTemplate.from_messages(
 	]
 )
 
+GLOSS_PROMPT = ChatPromptTemplate.from_messages(
+	[
+		(
+			"system",
+			(
+				"You gloss one word for a language learner. The sentence is in {target_lang} "
+				"and the gloss must be in {native_lang}. Use the full sentence as context to "
+				"disambiguate the word. Return the surface form as it appears, the lemma, the "
+				"translation, the part of speech, and an optional pronunciation."
+			),
+		),
+		("human", "Sentence: {sentence}\nWord: {token}"),
+	]
+)
+
 
 def build_chat_model(settings: Settings) -> BaseChatModel:
 	return init_chat_model(settings.chat_model, base_url=settings.base_url)
@@ -37,3 +55,28 @@ def generate_story(settings: Settings, topic: str | None = None) -> StoryPayload
 		}
 	)
 	return StoryPayload.model_validate(result)
+
+
+def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) -> WordGloss | None:
+	context_hash = hashlib.sha256(sentence.encode()).hexdigest()
+	cached = db.get_gloss(settings.target_lang, settings.native_lang, token, context_hash)
+	if cached is not None:
+		return cached
+	chain = GLOSS_PROMPT | build_chat_model(settings).with_structured_output(WordGloss)
+	for _attempt in range(2):
+		try:
+			result = chain.invoke(
+				{
+					"target_lang": settings.target_lang,
+					"native_lang": settings.native_lang,
+					"sentence": sentence,
+					"token": token,
+				}
+			)
+			gloss = WordGloss.model_validate(result)
+		except Exception:
+			gloss = None
+		if gloss is not None:
+			db.put_gloss(settings.target_lang, settings.native_lang, token, context_hash, gloss)
+			return gloss
+	return None
