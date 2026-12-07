@@ -1,10 +1,10 @@
 # Tutor
 
-A terminal UI (TUI) language tutor built with [Textual](https://textual.textualize.io/). It generates short stories in your target language, lets you read them word by word, glosses words on demand, and pronounces them with text-to-speech.
+A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/), [Jinja2](https://jinja.palletsprojects.com/), and [HTMX](https://htmx.org/). It generates short stories in your target language, lets you read them word by word, glosses words on demand, and pronounces them with text-to-speech.
 
 - Stories are generated with LangChain using an OpenAI-compatible chat model.
 - Stories and glosses are persisted in SQLite.
-- Speech is synthesized with [Piper](https://github.com/rhasspy/piper) and played through `sounddevice` (with an `mpv` fallback, or silent mode when no audio backend is available).
+- Speech is synthesized server-side with [Piper](https://github.com/rhasspy/piper) and played by the browser.
 
 ## Requirements
 
@@ -27,23 +27,21 @@ uv sync
 uv run tutor
 ```
 
-or, equivalently:
+Then open <http://127.0.0.1:8000> in your browser. The equivalent module form is:
 
 ```bash
 uv run python -m app
 ```
 
-## Keybindings
+## Interaction
 
-| Key            | Action          |
-| -------------- | --------------- |
-| `q`            | Quit            |
-| `tab`          | Focus inspector |
-| `left` / `p`   | Previous word   |
-| `right` / `n`  | Next word       |
-| `enter`        | Pronounce word  |
-| `s`            | Read sentence   |
-| `r`            | New story       |
+- Click a word to select it and show its gloss in the inspector.
+- Use the arrow keys (or `n` / `p`) to move the selection word by word.
+- Press `Enter` to play the selected word's pronunciation.
+- Press `s` to play the whole sentence.
+- Press `Escape` to clear the selection.
+
+Audio is synthesized by the server and played through a hidden `<audio>` element, so no local audio backend is required beyond the browser.
 
 ## Configuration
 

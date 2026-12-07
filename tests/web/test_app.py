@@ -1,5 +1,7 @@
+import runpy
 import tomllib
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -29,5 +31,11 @@ def test_project_declares_both_scripts() -> None:
 		pyproject = tomllib.load(file)
 
 	scripts = pyproject["project"]["scripts"]
-	assert scripts["tutor"] == "app.main:main"
+	assert scripts["tutor"] == "app.web.app:main"
 	assert scripts["tutor-web"] == "app.web.app:main"
+
+
+def test_main_module_calls_web_main() -> None:
+	with patch("app.web.app.main") as main:
+		runpy.run_module("app.__main__", run_name="__main__")
+	main.assert_called_once_with()

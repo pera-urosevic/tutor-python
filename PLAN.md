@@ -1,8 +1,8 @@
-# Tutor TUI
+# Tutor
 
 ## Core Stack
 
-- **TUI:** **Textual** — keyboard-only interaction (no mouse handlers), async workers so LLM/audio work never blocks the UI.
+- **Web UI:** **FastAPI** + **Jinja2** + **HTMX** — server-rendered story pages, HTMX partials for the inspector, mouse and keyboard interaction in the browser. Sync routes run in FastAPI's threadpool so LLM/audio work never blocks the event loop.
 - **LLM orchestration:** **LangChain** with Pydantic structured output. `with_structured_output(...)` on the chat model for plain chains; `create_agent(response_format=...)` if an agent is used. Local-first: the chat model points at a local OpenAI-compatible server via `langchain-openai`, configured with `OPENAI_BASE_URL` and `OPENAI_API_KEY`.
 - **Storage:** **SQLite** for stories, glosses, and audio cache metadata.
 - **Audio:** **Piper** (local TTS, invoked as the `piper` CLI) + **sounddevice** for playback; **mpv** as fallback. No online TTS.
@@ -49,21 +49,20 @@ class StoryPayload(BaseModel):
 - In the web app, `GET /audio?text=...` reuses `cache_path` when the WAV exists and otherwise calls `app.audio.synthesize` with the configured model, voice, and cache; it returns the WAV with `FileResponse`, a 400 for blank text, and a 503 with a message when synthesis is unavailable or fails. The browser plays the URL through a hidden `<audio>` element on `Enter` (word) and `s` (sentence), so server-side `sounddevice`/`mpv` playback is not used by the web UI.
 - Prompt inputs use human-readable language names resolved with `langcodes` (`es` -> `Spanish`); config, SQLite, cache keys, and `StoryPayload` keep the raw language codes.
 
-### 2. Interactive TUI Rendering (Textual)
+### 2. Interactive Web Rendering (FastAPI + Jinja2 + HTMX)
 
-- **Main pane:** story text rendered as selectable word spans. No mouse bindings and no `@click` links.
-- **Cursor:** `left`/`right` arrows (also `n`/`p`) move word by word; `Enter` pronounces the selected word and triggers a gloss lookup if it is missing.
-- **Other keys:** `s` reads the current sentence, `Tab` focuses the inspector, `q` quits.
-- **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation` from memory. It is updated only via messages posted from workers.
-- Word highlighting is driven by a reactive cursor index so the reader and inspector stay in sync.
+- **Main pane:** the story is rendered server-side as word spans. Clicking a word selects it; no client-side framework is involved.
+- **Cursor:** `left`/`right` arrows (also `n`/`p`) move word by word; `Enter` plays the selected word and triggers a gloss lookup if it is missing; `s` plays the current sentence; `Escape` clears the selection.
+- **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation`. Selecting a word posts to `/select` with HTMX, which swaps in the inspector partial.
+- Word highlighting is driven by the selected word in the browser so the reader and inspector stay in sync.
 
 ### 3. Audio Pipeline
 
-- **Fully offline:** Piper synthesizes WAV locally; `sounddevice` plays it. If PortAudio is unavailable, fall back to `mpv` when installed; otherwise disable audio with a visible notice.
-- **Playback API:** `read_wav(path)` reads PCM frames with `wave` into a float32 numpy array shaped `(frames, channels)`; `play_wav(path)` calls `sounddevice.play(samples, rate)` then `wait()` so playback finishes before returning. `sounddevice_available()` returns `False` when the import fails (missing PortAudio) instead of raising, so callers can fall back to `mpv` or silent mode. `play(path)` returns a `PlaybackResult` (`PLAYED`, `NO_BACKEND`, `FAILED`): it tries `sounddevice` first, then `mpv --no-video`, and reports `NO_BACKEND` instead of raising when neither is available.
-- **On demand + prefetch:** on selection, look up the cache key; if missing, synthesize in the background and prefetch the next sentence while the user reads.
+- **Fully offline:** Piper synthesizes WAV locally on the server; the browser plays it. The web UI does not use `sounddevice` or `mpv` playback.
+- **Endpoint:** `GET /audio?text=...` returns the cached WAV with `FileResponse`, synthesizing it with the configured model and voice on a miss. Blank text returns 400; synthesis failure returns 503 with a message.
+- **Browser playback:** a hidden `<audio>` element loads the URL on `Enter` (word) and `s` (sentence).
 - **Cache:** `~/.cache/tutor/audio/<sha256(text|voice|engine)>.wav`. Hashing avoids collisions from punctuation, case, slashes, and homographs, and includes the voice because changing voice changes the audio.
-- **Worker:** `@work(thread=True, exclusive=True)` so rapid navigation cancels stale work instead of stacking playback. Thread workers never touch widgets directly; UI updates go through `call_from_thread` or `post_message`.
+- **Helpers:** `app/audio.py` also keeps the WAV reading and local playback helpers (`read_wav`, `play_wav`, `play`) for reuse, but the web routes only call `synthesize` and the cache helpers.
 
 ### 4. Persistence (SQLite)
 
@@ -126,11 +125,11 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 
 ## Testing
 
-- **Framework:** `pytest` as a dev dependency in `[dependency-groups].dev`, with `pytest-asyncio` for async Textual tests. Run the suite with `uv run pytest`.
+- **Framework:** `pytest` as a dev dependency in `[dependency-groups].dev`, with `pytest-asyncio` for async web tests. Run the suite with `uv run pytest`.
 - **Every feature ships tests:** a task is not complete until its test file passes. Tasks with manual verification still require the automated tests listed in their `Tests` section.
 - **Isolated and fast:** LLM calls, Piper, `sounddevice`/`mpv`, and subprocesses are mocked or faked. The suite needs no network, no audio device, no Piper binary, and no model server.
 - **Fixtures:** SQLite tests use a temporary database from pytest's `tmp_path`; configuration tests isolate `HOME` and `TUTOR_*` variables with `monkeypatch`.
-- **UI:** Textual widgets and app flows are exercised with `App.run_test()`/Pilot where practical.
+- **UI:** FastAPI routes and HTMX partials are exercised with `httpx`/`TestClient`.
 - **Required checks for every task:** `uv run pytest`, `ruff check .`, `ruff format --check .`, and `pyright .`.
 
 ## Module Layout
@@ -139,29 +138,25 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 app/
 ├── __init__.py
 ├── __main__.py      # python -m app
-├── main.py          # Textual App, screens, keybindings
 ├── config.py        # TOML + env configuration
 ├── chains.py        # LangChain story generator & fallback word translator
 ├── schemas.py       # Pydantic models for structured LLM output
 ├── text.py          # Tokenization & normalization helpers
-├── audio.py         # Piper synthesis & non-blocking playback
+├── audio.py         # Piper synthesis & audio cache helpers
 ├── db.py            # SQLite persistence (stories, glosses, audio cache)
-├── web/
-│   ├── __init__.py
-│   ├── app.py       # FastAPI app factory + tutor-web entry point
-│   ├── service.py   # Story lookup and gloss matching for the web routes
-│   ├── templates/
-│   │   ├── base.html
-│   │   ├── index.html
-│   │   └── partials/
-│   │       └── inspector.html
-│   └── static/
-│       ├── app.js
-│       └── style.css
-└── widgets/
+└── web/
     ├── __init__.py
-    ├── reader.py    # Keyboard-selectable story view
-    └── inspector.py # Translation & grammar side panel
+    ├── app.py       # FastAPI app factory + tutor entry point
+    ├── service.py   # Story lookup and gloss matching for the web routes
+    ├── templates/
+    │   ├── base.html
+    │   ├── index.html
+    │   └── partials/
+    │       ├── inspector.html
+    │       └── story_body.html
+    └── static/
+        ├── app.js
+        └── style.css
 
 tests/               # mirrors app/; one test file per module
 ├── conftest.py      # shared fixtures (temporary Database)
@@ -172,30 +167,28 @@ tests/               # mirrors app/; one test file per module
 ├── test_db.py
 ├── test_chains.py
 ├── test_audio.py
-├── test_main.py
-├── web/
-│   ├── conftest.py
-│   ├── test_app.py
-│   ├── test_audio.py
-│   ├── test_gloss_lookup.py
-│   ├── test_selection.py
-│   └── test_story_page.py
-└── widgets/
-    ├── test_reader.py
-    └── test_inspector.py
+└── web/
+    ├── conftest.py
+    ├── test_app.py
+    ├── test_audio.py
+    ├── test_gloss_lookup.py
+    ├── test_selection.py
+    └── test_story_page.py
 ```
 
 ## Dependencies & Entry Point
 
-- `pyproject.toml` dependencies: `textual`, `langchain`, `langchain-core`, `langchain-openai` (default provider), `pydantic`, `sounddevice`, `numpy`.
+- `pyproject.toml` dependencies: `langchain`, `langchain-core`, `langchain-openai` (default provider), `pydantic`, `sounddevice`, `numpy`.
 - Web dependencies: `fastapi`, `uvicorn`, `jinja2` (templates), `python-multipart` (form fields), HTMX from the CDN in `base.html`.
 - Dev dependencies (`[dependency-groups].dev`): `pytest`, `pytest-asyncio`, `httpx` (FastAPI test client).
-- `[project.scripts]` → `tutor = "app.main:main"` (plus `python -m app` via `__main__.py`); `tutor-web = "app.web.app:main"` launches the browser frontend with Uvicorn.
-- Piper is an external binary with a downloaded voice model; `sounddevice` needs PortAudio. Both are documented as system prerequisites so the app stays fully offline after setup.
+- `[project.scripts]` → `tutor = "app.web.app:main"` (plus `python -m app` via `__main__.py`); `tutor-web = "app.web.app:main"` is an alias that launches the browser frontend with Uvicorn.
+- Piper is an external binary with a downloaded voice model; the browser provides audio playback, so no local PortAudio or `mpv` setup is required for the web UI.
 - `requires-python = ">=3.15"` stays as configured.
 
 ## Relevant Links
 
 - [LangChain Structured Output Docs](https://docs.langchain.com/oss/python/langchain/structured-output)
-- [Textual TUI Framework](https://textual.textualize.io/)
+- [FastAPI](https://fastapi.tiangolo.com/)
+- [Jinja2](https://jinja.palletsprojects.com/)
+- [HTMX](https://htmx.org/)
 - [Piper TTS](https://github.com/rhasspy/piper)
