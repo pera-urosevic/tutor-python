@@ -3,9 +3,23 @@
 {% block content %}
 	<header class="masthead">
 		<h1>{{ title }}</h1>
+		{% if story %}
+			<h2 class="story-title">{{ story.title }}</h2>
+			<p class="languages">{{ story.target_lang }} → {{ story.native_lang }}</p>
+		{% endif %}
 		<p class="tagline">Read a story in your target language, one word at a time.</p>
 	</header>
-	<section class="empty-state">
-		<p>No story is loaded yet.</p>
-	</section>
+	{% if story %}
+		<article class="reader">
+			{% for sentence in sentences %}
+				<p class="sentence">
+					{% for token in sentence.tokens %}<span class="word" data-sentence="{{ sentence.index }}" data-token="{{ loop.index0 }}">{{ token }}</span>{% if not loop.last %} {% endif %}{% endfor %}
+				</p>
+			{% endfor %}
+		</article>
+	{% else %}
+		<section class="empty-state">
+			<p>No story is loaded yet.</p>
+		</section>
+	{% endif %}
 {% endblock %}

@@ -7,6 +7,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.config import Settings, load_config
+from app.db import Database
+from app.text import tokenize
 
 APP_TITLE = "Tutor"
 PACKAGE_DIR = Path(__file__).parent
@@ -23,7 +25,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 	@application.get("/", response_class=HTMLResponse)
 	def index(request: Request) -> Response:
-		return templates.TemplateResponse(request, "index.html", {"title": APP_TITLE})
+		database = Database(Path(resolved_settings.db_path))
+		try:
+			story = database.latest_story()
+		finally:
+			database.close()
+		sentences = (
+			[
+				{"index": sentence_index, "tokens": tokenize(sentence.text)}
+				for sentence_index, sentence in enumerate(story.sentences)
+			]
+			if story is not None
+			else []
+		)
+		context = {"title": APP_TITLE, "story": story, "sentences": sentences}
+		return templates.TemplateResponse(request, "index.html", context)
 
 	return application
 

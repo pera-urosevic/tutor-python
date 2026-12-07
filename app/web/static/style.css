@@ -30,6 +30,36 @@ body {
 	font-size: 2rem;
 }
 
+.story-title {
+	margin: 0.5rem 0 0.25rem;
+	font-size: 1.5rem;
+}
+
+.languages {
+	margin: 0 0 0.5rem;
+	color: var(--muted);
+	font-size: 0.8rem;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+
+.reader {
+	margin-top: 2rem;
+	font-size: 1.25rem;
+}
+
+.reader .sentence {
+	margin: 0 0 1rem;
+}
+
+.reader .word {
+	border-radius: 0.25rem;
+}
+
+.reader .word:hover {
+	background: var(--panel);
+}
+
 .tagline,
 .empty-state {
 	color: var(--muted);

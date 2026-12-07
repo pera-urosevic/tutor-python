@@ -169,7 +169,8 @@ tests/               # mirrors app/; one test file per module
 ├── test_main.py
 ├── web/
 │   ├── conftest.py
-│   └── test_app.py
+│   ├── test_app.py
+│   └── test_story_page.py
 └── widgets/
     ├── test_reader.py
     └── test_inspector.py
