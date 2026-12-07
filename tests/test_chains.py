@@ -80,6 +80,18 @@ def test_generate_story_uses_default_topic(monkeypatch: pytest.MonkeyPatch) -> N
 	assert "an everyday situation" in prompts[0]
 
 
+def test_generate_story_prompt_includes_level(monkeypatch: pytest.MonkeyPatch) -> None:
+	prompts: list[str] = []
+
+	def respond(prompt: Any) -> StoryPayload:
+		prompts.append(str(prompt))
+		return _story()
+
+	_stub_chat_model(monkeypatch, respond)
+	chains.generate_story(Settings(level="beginner"))
+	assert "Aim for a beginner level" in prompts[0]
+
+
 def test_generate_story_binds_story_schema(monkeypatch: pytest.MonkeyPatch) -> None:
 	schemas: list[object] = []
 	model = MagicMock()

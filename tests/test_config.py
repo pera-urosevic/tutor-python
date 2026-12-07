@@ -25,6 +25,7 @@ def test_defaults_without_config_file() -> None:
 	assert settings.target_lang == "es"
 	assert settings.native_lang == "en"
 	assert settings.direction == "ltr"
+	assert settings.level == "intermediate"
 	assert settings.chat_model == "gemma4"
 	assert settings.piper_voice == "en_US-lessac-medium"
 	assert settings.db_path == str(Path("~/.local/share/tutor/tutor.db").expanduser())
@@ -66,6 +67,25 @@ def test_invalid_direction_raises() -> None:
 		load_config()
 	with pytest.raises(ValueError):
 		Settings(direction="diagonal")
+
+
+def test_level_toml_override() -> None:
+	_write_config('level = "advanced"\n')
+	assert load_config().level == "advanced"
+
+
+def test_level_environment_overrides_toml(monkeypatch: pytest.MonkeyPatch) -> None:
+	_write_config('level = "advanced"\n')
+	monkeypatch.setenv("TUTOR_LEVEL", "beginner")
+	assert load_config().level == "beginner"
+
+
+def test_invalid_level_raises() -> None:
+	_write_config('level = "expert"\n')
+	with pytest.raises(ValueError):
+		load_config()
+	with pytest.raises(ValueError):
+		Settings(level="expert")
 
 
 def test_tilde_is_expanded_in_path_fields(

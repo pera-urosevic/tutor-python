@@ -50,6 +50,7 @@ Settings are loaded from `~/.config/tutor/config.toml` (all keys optional), and 
 ```toml
 target_lang = "es"
 native_lang = "en"
+level = "intermediate"
 chat_model = "gemma4"
 piper_model = "~/.local/share/piper/en_US-lessac-medium.onnx"
 piper_voice = "en_US-lessac-medium"
@@ -60,6 +61,7 @@ piper_voice = "en_US-lessac-medium"
 | `target_lang`  | `es`                                           |
 | `native_lang`  | `en`                                           |
 | `direction`    | `ltr` (story text direction: `ltr` or `rtl`)    |
+| `level`        | `intermediate` (story level: `beginner`, `intermediate`, `advanced`, `proficient`, `fluent`) |
 | `chat_model`   | `gemma4`                                       |
 | `base_url`     | `$OPENAI_BASE_URL`                              |
 | `piper_model`  | `~/.local/share/piper/en_US-lessac-medium.onnx` |

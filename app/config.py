@@ -9,11 +9,20 @@ def _validate_direction(value: str) -> None:
 		raise ValueError(f"direction must be 'ltr' or 'rtl', got {value!r}")
 
 
+_LEVELS = ("beginner", "intermediate", "advanced", "proficient", "fluent")
+
+
+def _validate_level(value: str) -> None:
+	if value not in _LEVELS:
+		raise ValueError(f"level must be one of {', '.join(_LEVELS)}, got {value!r}")
+
+
 @dataclass
 class Settings:
 	target_lang: str = "es"
 	native_lang: str = "en"
 	direction: str = "ltr"
+	level: str = "intermediate"
 	chat_model: str = "gemma4"
 	base_url: str = os.environ.get("OPENAI_BASE_URL", "")
 	piper_model: str = "~/.local/share/piper/en_US-lessac-medium.onnx"
@@ -23,6 +32,7 @@ class Settings:
 
 	def __post_init__(self) -> None:
 		_validate_direction(self.direction)
+		_validate_level(self.level)
 
 
 def load_config() -> Settings:
@@ -43,4 +53,5 @@ def load_config() -> Settings:
 	settings.db_path = os.path.expanduser(settings.db_path)
 	settings.cache_dir = os.path.expanduser(settings.cache_dir)
 	_validate_direction(settings.direction)
+	_validate_level(settings.level)
 	return settings

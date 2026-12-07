@@ -15,6 +15,7 @@ STORY_PROMPT = ChatPromptTemplate.from_messages(
 			"system",
 			(
 				"You write short stories for language learners. Write the story in {target_lang}. "
+				"Aim for a {level} level. "
 				"Gloss every word in {native_lang}. Return a title in {target_lang}, the "
 				"target_lang and native_lang language codes, and the story as a list of sentences. "
 				"For each sentence provide the text and one WordGloss per word: the surface form as "
@@ -59,6 +60,7 @@ def generate_story(settings: Settings, topic: str | None = None) -> StoryPayload
 		{
 			"target_lang": language_name(settings.target_lang),
 			"native_lang": language_name(settings.native_lang),
+			"level": settings.level,
 			"topic": topic or "an everyday situation",
 		}
 	)

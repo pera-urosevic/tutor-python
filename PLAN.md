@@ -108,9 +108,10 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 ### 5. Configuration
 
 - `~/.config/tutor/config.toml`, overridable by `TUTOR_*` environment variables.
-- Keys: `target_lang`, `native_lang`, `direction`, `chat_model`, `base_url`, `piper_model`, `piper_voice`, `db_path`, `cache_dir`.
+- Keys: `target_lang`, `native_lang`, `direction`, `level`, `chat_model`, `base_url`, `piper_model`, `piper_voice`, `db_path`, `cache_dir`.
 - Precedence: `Settings` defaults → TOML file → `TUTOR_<KEY>` environment variables (e.g. `TUTOR_TARGET_LANG`).
 - `direction` is `ltr` (default) or `rtl`; it sets the `dir` attribute on the story title and reader only, and any other value raises `ValueError`.
+- `level` is one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent` (default `intermediate`); it sets the difficulty of generated stories, and any other value raises `ValueError`.
 - `~` is expanded in the path fields (`piper_model`, `db_path`, `cache_dir`) after merging.
 - `chat_model` defaults to `gemma4`; `base_url` defaults to `OPENAI_BASE_URL`.
 - Secrets (only if a hosted model is ever configured) come from environment variables and are never stored in the config file.
