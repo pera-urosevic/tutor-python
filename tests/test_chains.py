@@ -33,9 +33,9 @@ def _stub_chat_model(monkeypatch: pytest.MonkeyPatch, respond: Callable[[Any], A
 def test_build_chat_model_passes_model_and_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
 	init = MagicMock()
 	monkeypatch.setattr(chains, "init_chat_model", init)
-	settings = Settings(chat_model="openai:test", base_url="http://127.0.0.1:9/v1")
+	settings = Settings(chat_model="test", base_url="http://127.0.0.1:9/v1")
 	result = chains.build_chat_model(settings)
-	init.assert_called_once_with("openai:test", base_url="http://127.0.0.1:9/v1")
+	init.assert_called_once_with("test", model_provider="openai", base_url="http://127.0.0.1:9/v1")
 	assert result is init.return_value
 
 

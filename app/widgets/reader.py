@@ -17,9 +17,16 @@ class Reader(VerticalScroll):
 
 	cursor: reactive[tuple[int, int]] = reactive((0, 0))
 
-	def __init__(self, story: StoryPayload, *, id: str | None = None) -> None:
+	def __init__(
+		self,
+		story: StoryPayload,
+		*,
+		id: str | None = None,
+		placeholder: str | None = None,
+	) -> None:
 		super().__init__(id=id)
 		self.story = story
+		self.placeholder = placeholder
 		self._tokens: list[list[str]] = [tokenize(sentence.text) for sentence in story.sentences]
 		self._positions: list[tuple[int, int]] = [
 			(sentence_index, token_index)
@@ -27,6 +34,7 @@ class Reader(VerticalScroll):
 			for token_index in range(len(tokens))
 		]
 		self._lines: list[Static] = []
+		self._placeholder: Static | None = None
 
 	@property
 	def sentence_index(self) -> int:
@@ -52,10 +60,20 @@ class Reader(VerticalScroll):
 
 	def compose(self) -> ComposeResult:
 		self._lines = []
+		self._placeholder = None
+		if not self.story.sentences and self.placeholder is not None:
+			self._placeholder = Static(Text(self.placeholder, style="dim italic"))
+			yield self._placeholder
+			return
 		for index in range(len(self.story.sentences)):
 			line = Static(id=f"sentence-{index}")
 			self._lines.append(line)
 			yield line
+
+	def show_placeholder(self, text: str) -> None:
+		self.placeholder = text
+		if self._placeholder is not None:
+			self._placeholder.update(Text(text, style="dim italic"))
 
 	def on_mount(self) -> None:
 		if self._positions and self.cursor not in self._positions:

@@ -24,7 +24,7 @@ def test_defaults_without_config_file() -> None:
 	settings = load_config()
 	assert settings.target_lang == "es"
 	assert settings.native_lang == "en"
-	assert settings.chat_model == "openai:gemma4"
+	assert settings.chat_model == "gemma4"
 	assert settings.piper_voice == "en_US-lessac-medium"
 	assert settings.db_path == str(Path("~/.local/share/tutor/tutor.db").expanduser())
 
@@ -34,7 +34,7 @@ def test_toml_values_override_defaults() -> None:
 	settings = load_config()
 	assert settings.target_lang == "de"
 	assert settings.native_lang == "it"
-	assert settings.chat_model == "openai:gemma4"
+	assert settings.chat_model == "gemma4"
 
 
 def test_environment_overrides_toml(monkeypatch: pytest.MonkeyPatch) -> None:

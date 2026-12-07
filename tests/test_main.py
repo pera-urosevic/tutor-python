@@ -13,7 +13,7 @@ from textual.widgets import Static
 from app.audio import PlaybackResult, cache_path
 from app.config import Settings
 from app.db import Database
-from app.main import TutorApp
+from app.main import FAILED_STORY, GENERATING_STORY, LOADING_STORY, TutorApp
 from app.schemas import SentencePayload, StoryPayload, WordGloss
 from app.widgets.inspector import IDLE_TEXT, Inspector, ShowGloss
 from app.widgets.reader import Reader
@@ -234,6 +234,27 @@ async def test_mount_shows_latest_story_without_generating(
 	generate.assert_not_called()
 
 
+async def test_startup_renders_loading_placeholder(monkeypatch: pytest.MonkeyPatch) -> None:
+	app = TutorApp()
+	capture_workers(app, monkeypatch)
+	async with app.run_test():
+		reader = app.query_one(Reader)
+		rendered = [str(line.content) for line in reader.query(Static)]
+		assert rendered == [LOADING_STORY]
+
+
+async def test_generating_placeholder_replaces_loading_placeholder(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	app = TutorApp()
+	capture_workers(app, monkeypatch)
+	async with app.run_test():
+		app.show_generating()
+		reader = app.query_one(Reader)
+		rendered = [str(line.content) for line in reader.query(Static)]
+		assert rendered == [GENERATING_STORY]
+
+
 async def test_empty_database_generates_and_saves_story(
 	tmp_path: Path,
 	monkeypatch: pytest.MonkeyPatch,
@@ -255,6 +276,24 @@ async def test_empty_database_generates_and_saves_story(
 		assert database.latest_story() == generated
 	finally:
 		database.close()
+
+
+async def test_empty_database_generation_failure_shows_retry_placeholder(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	settings = make_settings(tmp_path)
+	monkeypatch.setattr(
+		"app.main.generate_story",
+		MagicMock(side_effect=RuntimeError("server down")),
+	)
+	app = TutorApp(settings=settings)
+	async with app.run_test() as pilot:
+		await wait_for_workers(app)
+		await pilot.pause()
+		reader = app.query_one(Reader)
+		rendered = [str(line.content) for line in reader.query(Static)]
+	assert rendered == [FAILED_STORY]
 
 
 async def test_regenerate_generates_and_saves_fresh_story(
@@ -300,7 +339,7 @@ async def test_generation_failure_toasts_and_keeps_previous_story(
 		await pilot.pause()
 		reader = app.query_one(Reader)
 		rendered = [str(line.content) for line in reader.query(Static)]
-	assert notices == [{"message": "Could not generate a story", "severity": "error"}]
+	assert notices == [{"message": "Could not generate a story server down", "severity": "error"}]
 	assert app.story == previous
 	assert rendered == [sentence.text for sentence in previous.sentences]
 

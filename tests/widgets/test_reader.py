@@ -22,12 +22,17 @@ def make_story() -> StoryPayload:
 
 
 class ReaderHost(App[None]):
-	def __init__(self, story: StoryPayload) -> None:
+	def __init__(self, story: StoryPayload, *, placeholder: str | None = None) -> None:
 		super().__init__()
 		self.story = story
+		self.placeholder = placeholder
 
 	def compose(self) -> ComposeResult:
-		yield Reader(self.story)
+		yield Reader(self.story, placeholder=self.placeholder)
+
+
+def empty_story() -> StoryPayload:
+	return StoryPayload(title="", target_lang="", native_lang="", sentences=[])
 
 
 @pytest.fixture
@@ -114,3 +119,27 @@ async def test_selected_token_and_sentence_are_exposed(story: StoryPayload) -> N
 		reader.cursor = (1, 0)
 		assert reader.selected_token == "La"
 		assert reader.selected_sentence is story.sentences[1]
+
+
+async def test_empty_story_with_placeholder_renders_it() -> None:
+	app = ReaderHost(empty_story(), placeholder="Loading story...")
+	async with app.run_test():
+		reader = app.query_one(Reader)
+		rendered = [str(line.content) for line in reader.query(Static)]
+		assert rendered == ["Loading story..."]
+
+
+async def test_empty_story_without_placeholder_renders_nothing() -> None:
+	app = ReaderHost(empty_story())
+	async with app.run_test():
+		reader = app.query_one(Reader)
+		assert list(reader.query(Static)) == []
+
+
+async def test_show_placeholder_updates_the_text() -> None:
+	app = ReaderHost(empty_story(), placeholder="Loading story...")
+	async with app.run_test():
+		reader = app.query_one(Reader)
+		reader.show_placeholder("Generating story...")
+		rendered = [str(line.content) for line in reader.query(Static)]
+		assert rendered == ["Generating story..."]

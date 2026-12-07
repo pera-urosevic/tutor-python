@@ -8,7 +8,7 @@ from pathlib import Path
 class Settings:
 	target_lang: str = "es"
 	native_lang: str = "en"
-	chat_model: str = "openai:gemma4"
+	chat_model: str = "gemma4"
 	base_url: str = os.environ.get("OPENAI_BASE_URL", "")
 	piper_model: str = "~/.local/share/piper/en_US-lessac-medium.onnx"
 	piper_voice: str = "en_US-lessac-medium"

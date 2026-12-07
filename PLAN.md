@@ -39,7 +39,7 @@ class StoryPayload(BaseModel):
 	sentences: list[SentencePayload]
 ```
 
-- `build_chat_model(settings)` in `app/chains.py` builds the chat model with `init_chat_model(settings.chat_model, base_url=settings.base_url)`. Construction makes no server request; the `provider:model` string keeps the app local-first while any installed provider can be used.
+- `build_chat_model(settings)` in `app/chains.py` builds the chat model with `init_chat_model(settings.chat_model, model_provider="openai", base_url=settings.base_url)`. Construction makes no server request; the OpenAI-compatible provider keeps the app local-first while `chat_model` names only the server-side model (e.g. `gemma4`).
 - Glosses are matched per sentence by normalized surface form (`WordGloss.normalized_surface`: `lower()`, surrounding punctuation stripped with `string.punctuation`), not through a global `dict[str, WordGloss]`: the same surface may carry different meanings in different sentences, and punctuation-attached tokens must still match.
 - The reader tokenizes `text` itself; it never assumes the LLM's tokenization matches its own.
 - On a miss (unmapped inflection, punctuation, homograph), the fallback runs a contextual lookup with the full sentence: `prompt | chat_model.with_structured_output(WordGloss)`.
@@ -109,7 +109,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - Keys: `target_lang`, `native_lang`, `chat_model`, `base_url`, `piper_model`, `piper_voice`, `db_path`, `cache_dir`.
 - Precedence: `Settings` defaults → TOML file → `TUTOR_<KEY>` environment variables (e.g. `TUTOR_TARGET_LANG`).
 - `~` is expanded in the path fields (`piper_model`, `db_path`, `cache_dir`) after merging.
-- `chat_model` defaults to `openai:gemma4`; `base_url` defaults to `OPENAI_BASE_URL`.
+- `chat_model` defaults to `gemma4`; `base_url` defaults to `OPENAI_BASE_URL`.
 - Secrets (only if a hosted model is ever configured) come from environment variables and are never stored in the config file.
 
 ### 6. Error Handling

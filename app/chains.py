@@ -42,7 +42,7 @@ GLOSS_PROMPT = ChatPromptTemplate.from_messages(
 
 
 def build_chat_model(settings: Settings) -> BaseChatModel:
-	return init_chat_model(settings.chat_model, base_url=settings.base_url)
+	return init_chat_model(settings.chat_model, model_provider="openai", base_url=settings.base_url)
 
 
 def generate_story(settings: Settings, topic: str | None = None) -> StoryPayload:

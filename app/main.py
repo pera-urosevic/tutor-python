@@ -19,6 +19,9 @@ from app.widgets.reader import Reader
 logger = logging.getLogger(__name__)
 
 EMPTY_STORY = StoryPayload(title="", target_lang="", native_lang="", sentences=[])
+LOADING_STORY = "Loading story..."
+GENERATING_STORY = "Generating story..."
+FAILED_STORY = "Could not generate a story. Press r to retry."
 
 
 class StoryReady(Message):
@@ -79,8 +82,9 @@ class TutorApp(App[None]):
 		self.settings = settings if settings is not None else Settings()
 
 	def compose(self) -> ComposeResult:
+		placeholder = LOADING_STORY if self._load_on_mount else None
 		with Horizontal():
-			yield Reader(self.story, id="reader")
+			yield Reader(self.story, id="reader", placeholder=placeholder)
 			yield FocusableInspector(id="inspector")
 
 	def on_mount(self) -> None:
@@ -108,14 +112,23 @@ class TutorApp(App[None]):
 				story = db.latest_story()
 			finally:
 				db.close()
-		except Exception:
+		except Exception as e:
 			logger.exception("Could not load the startup story")
-			self.notify("Could not load the story", severity="error")
+			self.notify(f"Could not load the story {e}", severity="error")
 			return
 		if story is None:
+			self.call_from_thread(self.show_generating)
 			story = self._generate_and_save()
+			if story is None:
+				self.call_from_thread(self.show_generation_failed)
 		if story is not None:
 			self.post_message(StoryReady(story))
+
+	def show_generating(self) -> None:
+		self.reader.show_placeholder(GENERATING_STORY)
+
+	def show_generation_failed(self) -> None:
+		self.reader.show_placeholder(FAILED_STORY)
 
 	@work(thread=True, exclusive=True, group="story")
 	def _regenerate(self) -> None:
@@ -126,9 +139,9 @@ class TutorApp(App[None]):
 	def _generate_and_save(self) -> StoryPayload | None:
 		try:
 			story = generate_story(self.settings)
-		except Exception:
+		except Exception as e:
 			logger.exception("Story generation failed")
-			self.notify("Could not generate a story", severity="error")
+			self.notify(f"Could not generate a story {e}", severity="error")
 			return None
 		try:
 			db = self._open_database()
@@ -136,9 +149,9 @@ class TutorApp(App[None]):
 				db.save_story(story)
 			finally:
 				db.close()
-		except Exception:
+		except Exception as e:
 			logger.exception("Could not save the generated story")
-			self.notify("Could not save the story", severity="error")
+			self.notify(f"Could not save the story {e}", severity="error")
 		return story
 
 	@property
