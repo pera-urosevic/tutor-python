@@ -37,14 +37,25 @@ body {
 	padding: 2rem 1.5rem 4rem;
 }
 
-.new-story-form {
+.story-actions {
 	display: flex;
-	gap: 0.5rem;
+	flex-wrap: wrap;
 	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
 	margin-top: 0.75rem;
 }
 
-.new-story {
+.new-story-form,
+.upload-story-form {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	min-width: 0;
+}
+
+.new-story,
+.upload-story {
 	background: var(--accent);
 	border: 1px solid var(--accent);
 	border-radius: 0.25rem;
@@ -52,15 +63,18 @@ body {
 	cursor: pointer;
 	font: inherit;
 	padding: 0.35rem 0.9rem;
+	white-space: nowrap;
 }
 
-.new-story:hover {
+.new-story:hover,
+.upload-story:hover {
 	opacity: 0.9;
 }
 
 .story-topic {
-	flex: 1 1 auto;
-	max-width: 28rem;
+	width: 20rem;
+	max-width: 100%;
+	min-width: 0;
 	background: var(--panel);
 	border: 1px solid var(--border);
 	border-radius: 0.25rem;
@@ -69,12 +83,36 @@ body {
 	padding: 0.35rem 0.6rem;
 }
 
+.story-file {
+	max-width: 16rem;
+	color: var(--muted);
+	font: inherit;
+}
+
+.story-file::file-selector-button {
+	margin-right: 0.5rem;
+	padding: 0.3rem 0.7rem;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 0.25rem;
+	color: var(--foreground);
+	cursor: pointer;
+	font: inherit;
+}
+
+.story-file::file-selector-button:hover {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
 .story-topic::placeholder {
 	color: var(--muted);
 }
 
 .story-topic:focus-visible,
-.new-story:focus-visible {
+.story-file:focus-visible,
+.new-story:focus-visible,
+.upload-story:focus-visible {
 	border-color: var(--accent);
 	outline: 2px solid var(--accent);
 	outline-offset: 1px;

@@ -1,10 +1,17 @@
 {% extends "base.html" %} {% block content %}
 <header class="masthead">
 	<p class="tagline">Read a story in your target language, one word at a time.</p>
-	<form class="new-story-form" hx-post="/story/regenerate" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">
-		<input type="text" id="story-topic" name="topic" class="story-topic" placeholder="Describe a topic…" autocomplete="off" />
-		<button type="submit" class="new-story">New story</button>
-	</form>
+	<div class="story-actions">
+		<form class="new-story-form" hx-post="/story/regenerate" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">
+			<input type="text" id="story-topic" name="topic" class="story-topic" placeholder="Describe a topic…" autocomplete="off" />
+			<button type="submit" class="new-story">New story</button>
+		</form>
+		<span>or</span>
+		<form class="upload-story-form" hx-post="/story/upload" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story" hx-encoding="multipart/form-data">
+			<input type="file" id="story-file" name="story_file" class="story-file" accept=".txt,text/plain" />
+			<button type="submit" class="upload-story">Upload story</button>
+		</form>
+	</div>
 </header>
 {% include "partials/story_body.html" %}
 <script src="/static/app.js" defer></script>

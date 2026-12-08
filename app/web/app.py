@@ -1,9 +1,10 @@
 import logging
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import quote
 
 import uvicorn
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -15,7 +16,9 @@ from app.text import tokenize
 from app.web.service import (
 	IDLE_TEXT,
 	LOOKUP_ERROR_TEXT,
+	UPLOAD_ERROR_TEXT,
 	StoryGenerator,
+	build_uploaded_story,
 	find_gloss,
 	lookup_missing_gloss,
 )
@@ -65,6 +68,19 @@ def _story_context(story: StoryPayload | None, state: str, direction: str) -> di
 	}
 
 
+def _read_uploaded_text(upload: UploadFile) -> str | None:
+	filename = upload.filename or ""
+	if not filename.lower().endswith(".txt"):
+		return None
+	try:
+		text = upload.file.read().decode("utf-8")
+	except UnicodeDecodeError:
+		return None
+	if not text.strip():
+		return None
+	return text
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
 	resolved_settings = settings if settings is not None else load_config()
 	generator = StoryGenerator(resolved_settings)
@@ -95,6 +111,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 	@application.post("/story/regenerate", response_class=HTMLResponse)
 	def regenerate(request: Request, topic: str = Form("")) -> Response:
 		generator.start(topic.strip() or None)
+		context = _story_context(None, "generating", resolved_settings.direction)
+		return templates.TemplateResponse(request, "partials/story_body.html", context)
+
+	@application.post("/story/upload", response_class=HTMLResponse)
+	def upload_story(request: Request, story_file: Annotated[UploadFile, File()]) -> Response:
+		story = _latest_story(resolved_settings)
+		text = _read_uploaded_text(story_file)
+		if text is None:
+			state = "ready" if story is not None else _story_state(generator, story)
+			context = _story_context(story, state, resolved_settings.direction)
+			context["upload_error"] = UPLOAD_ERROR_TEXT
+			return templates.TemplateResponse(request, "partials/story_body.html", context)
+		payload = build_uploaded_story(resolved_settings, story_file.filename or "", text)
+		generator.start_glossing(payload)
 		context = _story_context(None, "generating", resolved_settings.direction)
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
 

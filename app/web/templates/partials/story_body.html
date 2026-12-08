@@ -1,4 +1,8 @@
-{% if state == "generating" %}
+{% if upload_error and not story %}
+<div id="story" class="story-upload-error" role="alert">
+	<p class="upload-error-text">{{ upload_error }}</p>
+</div>
+{% elif state == "generating" %}
 <div id="story" class="generating" hx-get="/story" hx-trigger="every 2s" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">
 	<p class="generating-text">Generating story...</p>
 </div>
@@ -9,6 +13,7 @@
 </div>
 {% elif story %}
 <div id="story">
+	{% if upload_error %}<p class="upload-error" role="alert">{{ upload_error }}</p>{% endif %}
 	<p class="languages">{{ story.target_lang }} ⇒ {{ story.native_lang }}</p>
 	<h1 class="story-title" dir="{{ direction }}">{{ story.title }}</h1>
 	<div class="layout">
