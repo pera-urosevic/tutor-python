@@ -34,6 +34,30 @@ def test_stylesheet_follows_desktop_color_scheme(client: TestClient) -> None:
 	assert "@media (prefers-color-scheme: dark)" in response.text
 
 
+def test_home_page_links_icon_set(client: TestClient) -> None:
+	response = client.get("/")
+
+	assert response.status_code == 200
+	for path in (
+		"/static/favicon.ico",
+		"/static/favicon-32x32.png",
+		"/static/favicon-16x16.png",
+		"/static/apple-touch-icon.png",
+		"/static/site.webmanifest",
+	):
+		assert f'href="{path}"' in response.text
+
+
+def test_web_manifest_is_served(client: TestClient) -> None:
+	response = client.get("/static/site.webmanifest")
+
+	assert response.status_code == 200
+	manifest = response.json()
+	assert manifest["name"] == "Tutor"
+	assert manifest["short_name"] == "Tutor"
+	assert manifest["icons"][0]["src"] == "/static/android-chrome-192x192.png"
+
+
 def test_project_declares_both_scripts() -> None:
 	with (PROJECT_ROOT / "pyproject.toml").open("rb") as file:
 		pyproject = tomllib.load(file)
