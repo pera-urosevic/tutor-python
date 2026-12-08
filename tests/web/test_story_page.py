@@ -52,7 +52,7 @@ def test_story_page_renders_title_languages_and_words(seeded_client: TestClient)
 
 	assert response.status_code == 200
 	assert "El zorro" in response.text
-	assert "es → en" in response.text
+	assert "es ⇒ en" in response.text
 	assert WORD_PATTERN.findall(response.text) == ["El", "zorro", "corre.", "Hola", "mundo."]
 
 
@@ -107,7 +107,7 @@ def test_story_text_direction_follows_settings(tmp_path: Path) -> None:
 	with make_client(tmp_path, make_story()) as ltr_client:
 		ltr_response = ltr_client.get("/")
 
-	assert '<h2 class="story-title" dir="rtl">' in rtl_response.text
+	assert '<h1 class="story-title" dir="rtl">' in rtl_response.text
 	assert '<article class="reader" dir="rtl">' in rtl_response.text
-	assert '<h2 class="story-title" dir="ltr">' in ltr_response.text
+	assert '<h1 class="story-title" dir="ltr">' in ltr_response.text
 	assert '<article class="reader" dir="ltr">' in ltr_response.text

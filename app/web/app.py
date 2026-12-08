@@ -147,6 +147,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			if resolved_settings.lookup_url
 			else None
 		)
+		sentence_lookup_link = (
+			resolved_settings.lookup_url.replace("{word}", quote(selected_sentence.text))
+			if resolved_settings.lookup_url
+			else None
+		)
 		gloss = find_gloss(selected_sentence, surface)
 		error: str | None = None
 		if gloss is None:
@@ -161,6 +166,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			"gloss": gloss,
 			"error": error,
 			"lookup_link": lookup_link,
+			"sentence_lookup_link": sentence_lookup_link,
+			"sentence_text": selected_sentence.text,
 			"lookup_request": {"sentence": sentence, "token": token},
 			"oob_word": {"sentence": sentence, "token": token, "text": surface},
 			"direction": resolved_settings.direction,

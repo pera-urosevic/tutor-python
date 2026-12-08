@@ -18,6 +18,7 @@
 		<dt>Pronunciation</dt>
 		<dd>{{ gloss.pronunciation or "(no pronunciation)" }}</dd>
 	</dl>
+	<p class="inspector-sentence">{% if sentence_lookup_link %}<a href="{{ sentence_lookup_link }}" target="_blank" rel="noopener noreferrer">{{ sentence_text }}</a>{% else %}{{ sentence_text }}{% endif %}</p>
 	{% else %}
 	<p class="inspector-idle">{{ idle_text }}</p>
 	{% endif %}

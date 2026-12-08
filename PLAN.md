@@ -93,7 +93,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - Precedence: `Settings` defaults → TOML file → `TUTOR_<KEY>` environment variables (e.g. `TUTOR_TARGET_LANG`).
 - `direction` is `ltr` (default) or `rtl`; it sets the `dir` attribute on the story title and reader only, and any other value raises `ValueError`.
 - `level` is one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent` (default `intermediate`); it sets the difficulty of generated stories, and any other value raises `ValueError`.
-- `lookup_url` is a URL template for the inspector word link: `{word}` is replaced with the URL-encoded selected word, and an empty value hides the link. It defaults to `https://translate.google.com/?text={word}`.
+- `lookup_url` is a URL template for the inspector lookup links: `{word}` is replaced with the URL-encoded selected word (word heading) or the whole sentence (sentence link below the gloss details), and an empty value hides both links. It defaults to `https://translate.google.com/?text={word}`.
 - `~` is expanded in `db_path` after merging.
 - `chat_model` defaults to `gemma4`; `base_url` defaults to `OPENAI_BASE_URL`.
 - Secrets (only if a hosted model is ever configured) come from environment variables and are never stored in the config file.
