@@ -9,7 +9,7 @@ from app.config import Settings
 from app.db import Database
 from app.schemas import SentencePayload, StoryPayload, WordGloss
 from app.web.app import create_app
-from app.web.service import find_gloss
+from app.web.service import LOOKUP_ERROR_TEXT, find_gloss
 
 
 def make_story() -> StoryPayload:
@@ -82,23 +82,19 @@ def test_selecting_word_with_gloss_returns_gloss(seeded_client: TestClient) -> N
 	assert "SOH-rroh" in response.text
 
 
-def test_selecting_word_without_gloss_looks_up_gloss(
+def test_selecting_word_without_gloss_shows_error_without_lookup(
 	seeded_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-	generated = WordGloss(surface="mundo", lemma="mundo", translation="world", pos="noun")
+	def fail_lookup(*_args: object, **_kwargs: object) -> WordGloss:
+		raise AssertionError("lookup_gloss must not be called")
 
-	def generated_gloss(
-		_settings: Settings, _database: Database, _sentence: str, _token: str
-	) -> WordGloss:
-		return generated
-
-	monkeypatch.setattr(chains, "lookup_gloss", generated_gloss)
+	monkeypatch.setattr(chains, "lookup_gloss", fail_lookup)
 
 	response = seeded_client.post("/select", data={"sentence": "1", "token": "1"})
 
 	assert response.status_code == 200
-	assert "world" in response.text
-	assert "fox" not in response.text
+	assert LOOKUP_ERROR_TEXT in response.text
+	assert 'class="inspector-retry"' in response.text
 
 
 def test_selection_returns_highlighted_word_out_of_band(seeded_client: TestClient) -> None:

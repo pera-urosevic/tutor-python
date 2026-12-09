@@ -1,4 +1,3 @@
-import hashlib
 import logging
 import re
 import threading
@@ -94,10 +93,6 @@ def find_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
 	return None
 
 
-def context_hash(sentence: str) -> str:
-	return hashlib.sha256(sentence.encode()).hexdigest()
-
-
 def split_sentences(text: str) -> list[str]:
 	"""Split text after ., ! or ? followed by whitespace, dropping empty parts."""
 	return [part.strip() for part in _SENTENCE_BOUNDARY.split(text) if part.strip()]
@@ -119,24 +114,7 @@ def build_uploaded_story(settings: Settings, filename: str, text: str) -> StoryP
 def lookup_missing_gloss(settings: Settings, sentence: str, token: str) -> WordGloss | None:
 	database = Database(Path(settings.db_path))
 	try:
-		cached = database.get_gloss(
-			settings.target_lang,
-			settings.native_lang,
-			token,
-			context_hash(sentence),
-		)
-		if cached is not None:
-			return cached
-		gloss = chains.lookup_gloss(settings, database, sentence, token)
-		if gloss is not None:
-			database.put_gloss(
-				settings.target_lang,
-				settings.native_lang,
-				token,
-				context_hash(sentence),
-				gloss,
-			)
-		return gloss
+		return chains.lookup_gloss(settings, database, sentence, token)
 	finally:
 		database.close()
 

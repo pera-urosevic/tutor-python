@@ -2,7 +2,7 @@
 
 ![README.png](README.png)
 
-A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/), [Jinja2](https://jinja.palletsprojects.com/), and [HTMX](https://htmx.org/). It generates short stories in your target language, lets you read them word by word, and glosses words on demand.
+A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/), [Jinja2](https://jinja.palletsprojects.com/), and [HTMX](https://htmx.org/). It generates short stories in your target language, lets you read them word by word, and glosses every word when the story is generated or uploaded.
 
 - Stories are generated with LangChain using an OpenAI-compatible chat model.
 - Stories and glosses are persisted in SQLite.

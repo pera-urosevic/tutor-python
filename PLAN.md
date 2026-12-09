@@ -43,8 +43,8 @@ class StoryPayload(BaseModel):
 - The reader tokenizes `text` itself; it never assumes the LLM's tokenization matches its own.
 - On a miss (unmapped inflection, punctuation, homograph), the fallback runs a contextual lookup with the full sentence: `prompt | chat_model.with_structured_output(WordGloss)`.
 - Plain chains have no built-in retry for malformed structured output, so the fallback wraps the call in `try/except` with one retry, then reports failure in the UI instead of crashing.
-- Results are cached in SQLite keyed by `(target_lang, native_lang, normalized_token, hash(sentence_context))`.
-- In the web app, `/select` (a sync `def`, so FastAPI runs it in a threadpool) falls back to `lookup_missing_gloss` on a miss and returns the inspector partial with the gloss; a failed lookup renders an error message with a retry control, and the request shows an HTMX loading state.
+- Results are cached in SQLite keyed by `(target_lang, native_lang, normalized_token, hash(sentence_context))`; the cache is only used when glossing generated or uploaded stories.
+- In the web app, `/select` (a sync `def`, so FastAPI runs it in a threadpool) only reads the glosses stored with the story and returns the inspector partial; on a miss it renders an error message with a retry control, and the request shows an HTMX loading state.
 - Prompt inputs use human-readable language names resolved with `langcodes` (`es` -> `Spanish`); config, SQLite, cache keys, and `StoryPayload` keep the raw language codes.
 
 ### 2. Interactive Web Rendering (FastAPI + Jinja2 + HTMX)

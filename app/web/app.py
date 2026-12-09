@@ -1,4 +1,3 @@
-import logging
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
@@ -20,10 +19,7 @@ from app.web.service import (
 	StoryGenerator,
 	build_uploaded_story,
 	find_gloss,
-	lookup_missing_gloss,
 )
-
-logger = logging.getLogger(__name__)
 
 APP_TITLE = "Tutor"
 PACKAGE_DIR = Path(__file__).parent
@@ -153,14 +149,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			else None
 		)
 		gloss = find_gloss(selected_sentence, surface)
-		error: str | None = None
-		if gloss is None:
-			try:
-				gloss = lookup_missing_gloss(resolved_settings, selected_sentence.text, surface)
-			except Exception:
-				logger.exception("Gloss lookup failed for %r", surface)
-			if gloss is None:
-				error = LOOKUP_ERROR_TEXT
+		error = LOOKUP_ERROR_TEXT if gloss is None else None
 		context = {
 			"idle_text": IDLE_TEXT,
 			"gloss": gloss,
