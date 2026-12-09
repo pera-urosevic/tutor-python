@@ -99,7 +99,7 @@ def test_finished_generation_is_persisted_and_rendered(
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
 	with TestClient(create_app(settings)) as client:
 		client.get("/")
-		body = poll_story(client, "El zorro")
+		body = poll_story(client, ">El zorro</h1>")
 
 	assert 'hx-trigger="every 2s"' not in body
 	assert "corre." in body
@@ -145,7 +145,7 @@ def test_regenerate_starts_a_new_generation(
 		response = client.post("/story/regenerate")
 		assert response.status_code == 200
 		assert GENERATING_TEXT in response.text
-		body = poll_story(client, "Nuevo")
+		body = poll_story(client, ">Nuevo</h1>")
 
 	assert "Nuevo" in body
 	assert len(calls) == 1
@@ -175,7 +175,7 @@ def test_concurrent_regeneration_calls_generate_once(
 		assert GENERATING_TEXT in second.text
 		assert len(calls) == 1
 		release.set()
-		body = poll_story(client, "Nuevo")
+		body = poll_story(client, ">Nuevo</h1>")
 
 	assert "Nuevo" in body
 	assert len(calls) == 1
@@ -205,7 +205,7 @@ def test_regenerate_forwards_topic(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 	with TestClient(create_app(settings)) as client:
 		response = client.post("/story/regenerate", data={"topic": "  a brave fox  "})
 		assert response.status_code == 200
-		poll_story(client, "Nuevo")
+		poll_story(client, ">Nuevo</h1>")
 
 	assert topics == ["a brave fox"]
 
@@ -225,6 +225,6 @@ def test_regenerate_empty_topic_uses_default(
 	with TestClient(create_app(settings)) as client:
 		response = client.post("/story/regenerate", data={"topic": "   "})
 		assert response.status_code == 200
-		poll_story(client, "Nuevo")
+		poll_story(client, ">Nuevo</h1>")
 
 	assert topics == [None]

@@ -168,7 +168,7 @@ def test_txt_upload_is_glossed_in_background_and_rendered(
 		response = upload(client, "cuento.txt", b"Hola mundo. Adios amigo!")
 		assert response.status_code == 200
 		assert "Generating story..." in response.text
-		body = poll_story(client, "cuento")
+		body = poll_story(client, ">cuento</h1>")
 
 	assert 'hx-trigger="every 2s"' not in body
 	assert ">Hola</span>" in body
@@ -224,7 +224,7 @@ def test_selecting_word_in_uploaded_story_needs_no_lazy_lookup(
 	monkeypatch.setattr(chains, "lookup_gloss", counting_gloss)
 	with TestClient(create_app(settings)) as client:
 		upload(client, "cuento.txt", b"Hola mundo.")
-		poll_story(client, "cuento")
+		poll_story(client, ">cuento</h1>")
 		calls.clear()
 		response = client.post("/select", data={"sentence": "0", "token": "1"})
 

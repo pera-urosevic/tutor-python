@@ -1,5 +1,6 @@
 import logging
 import sqlite3
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -28,6 +29,13 @@ CREATE TABLE glosses (
 	PRIMARY KEY (target_lang, native_lang, token, context_hash)
 );
 """
+
+
+@dataclass(frozen=True)
+class StorySummary:
+	id: int
+	title: str
+	created_at: str
 
 
 class Database:
@@ -82,6 +90,40 @@ class Database:
 		except ValueError:
 			logger.exception("Corrupt story payload in the database")
 			return None
+
+	def list_stories(self) -> list[StorySummary]:
+		try:
+			rows: list[tuple[int, str, str]] = self.connection.execute(
+				"SELECT id, title, created_at FROM stories ORDER BY id DESC"
+			).fetchall()
+		except sqlite3.Error:
+			logger.exception("SQLite error while listing stories")
+			return []
+		return [StorySummary(id=row[0], title=row[1], created_at=row[2]) for row in rows]
+
+	def get_story(self, story_id: int) -> StoryPayload | None:
+		try:
+			row: tuple[str] | None = self.connection.execute(
+				"SELECT payload_json FROM stories WHERE id = ?", (story_id,)
+			).fetchone()
+			if row is None:
+				return None
+			return StoryPayload.model_validate_json(row[0])
+		except sqlite3.Error:
+			logger.exception("SQLite error while loading story %s", story_id)
+			return None
+		except ValueError:
+			logger.exception("Corrupt story payload for story %s", story_id)
+			return None
+
+	def delete_story(self, story_id: int) -> bool:
+		try:
+			cursor = self.connection.execute("DELETE FROM stories WHERE id = ?", (story_id,))
+			self.connection.commit()
+			return cursor.rowcount > 0
+		except sqlite3.Error:
+			logger.exception("SQLite error while deleting story %s", story_id)
+			return False
 
 	def put_gloss(
 		self,

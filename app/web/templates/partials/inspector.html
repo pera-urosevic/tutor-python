@@ -1,11 +1,11 @@
 {% if oob_word %}
-<span id="word-{{ oob_word.sentence }}-{{ oob_word.token }}" class="word selected" data-sentence="{{ oob_word.sentence }}" data-token="{{ oob_word.token }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ oob_word.sentence }}, "token": {{ oob_word.token }}}' hx-swap-oob="true">{{ oob_word.text }}</span>
+<span id="word-{{ oob_word.sentence }}-{{ oob_word.token }}" class="word selected" data-sentence="{{ oob_word.sentence }}" data-token="{{ oob_word.token }}" data-story="{{ oob_word.story_id or '' }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ oob_word.sentence }}, "token": {{ oob_word.token }}{% if oob_word.story_id is not none %}, "story_id": {{ oob_word.story_id }}{% endif %}}' hx-swap-oob="true">{{ oob_word.text }}</span>
 {% endif %}
 <aside id="inspector" class="inspector" data-idle-text="{{ idle_text }}">
 	{% if error %}
 	<div class="inspector-error" role="alert">
 		<p>{{ error }}</p>
-		<button type="button" class="inspector-retry" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ lookup_request.sentence }}, "token": {{ lookup_request.token }}}'>Try again</button>
+		<button type="button" class="inspector-retry" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ lookup_request.sentence }}, "token": {{ lookup_request.token }}{% if lookup_request.story_id is not none %}, "story_id": {{ lookup_request.story_id }}{% endif %}}'>Try again</button>
 	</div>
 	{% elif gloss %}
 	<h2 class="inspector-word" dir="{{ direction }}">{% if lookup_link %}<a href="{{ lookup_link }}" target="_blank" rel="noopener noreferrer">{{ gloss.surface }}</a>{% else %}{{ gloss.surface }}{% endif %}</h2>

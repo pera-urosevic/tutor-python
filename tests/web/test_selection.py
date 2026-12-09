@@ -127,7 +127,7 @@ def test_page_renders_htmx_attributes_and_script(seeded_client: TestClient) -> N
 	assert response.status_code == 200
 	assert 'hx-post="/select"' in response.text
 	assert 'hx-target="#inspector"' in response.text
-	assert 'hx-vals=\'{"sentence": 0, "token": 1}\'' in response.text
+	assert 'hx-vals=\'{"sentence": 0, "token": 1, "story_id": 1}\'' in response.text
 	assert 'id="inspector"' in response.text
 	assert 'src="/static/app.js"' in response.text
 

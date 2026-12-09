@@ -1,28 +1,29 @@
-{% if upload_error and not story %}
-<div id="story" class="story-upload-error" role="alert">
-	<p class="upload-error-text">{{ upload_error }}</p>
-</div>
-{% elif state == "generating" %}
-<div id="story" class="generating" hx-get="/story" hx-trigger="every 2s" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">
-	<p class="generating-text">Generating story...</p>
-</div>
-{% elif state == "error" %}
-<div id="story" class="story-error" role="alert">
-	<p class="story-error-text">Could not generate a story.</p>
-	<button type="button" class="story-retry" hx-post="/story/regenerate" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">Try again</button>
-</div>
-{% elif story %}
+{% if picker_oob %}{% include "partials/story_picker.html" %}{% endif %}
 <div id="story">
-	{% if upload_error %}<p class="upload-error" role="alert">{{ upload_error }}</p>{% endif %}
-	<p class="languages">{{ story.target_lang }} ⇒ {{ story.native_lang }}</p>
+	{% if upload_error and not story %}
+	<div class="story-upload-error" role="alert">
+		<p class="upload-error-text">{{ upload_error }}</p>
+	</div>
+	{% elif state == "generating" %}
+	<div class="generating" hx-get="/story" hx-trigger="every 2s" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">
+		<p class="generating-text">Generating story...</p>
+	</div>
+	{% elif state == "error" %}
+	<div class="story-error" role="alert">
+		<p class="story-error-text">Could not generate a story.</p>
+		<button type="button" class="story-retry" hx-post="/story/regenerate" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">Try again</button>
+	</div>
+	{% elif story %} {% if upload_error %}
+	<p class="upload-error" role="alert">{{ upload_error }}</p>
+	{% endif %}
 	<h1 class="story-title" dir="{{ direction }}">{{ story.title }}</h1>
 	<div class="layout">
 		<article class="reader" dir="{{ direction }}">
 			{% for sentence in sentences %}
-			<p class="sentence">{% for token in sentence.tokens %}<span class="word" id="word-{{ sentence.index }}-{{ loop.index0 }}" data-sentence="{{ sentence.index }}" data-token="{{ loop.index0 }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ sentence.index }}, "token": {{ loop.index0 }}}'>{{ token }}</span>{% if not loop.last %} {% endif %}{% endfor %}</p>
+			<p class="sentence">{% for token in sentence.tokens %}<span class="word" id="word-{{ sentence.index }}-{{ loop.index0 }}" data-sentence="{{ sentence.index }}" data-token="{{ loop.index0 }}" data-story="{{ selected_story_id or '' }}" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ sentence.index }}, "token": {{ loop.index0 }}{% if selected_story_id is not none %}, "story_id": {{ selected_story_id }}{% endif %}}'>{{ token }}</span>{% if not loop.last %} {% endif %}{% endfor %}</p>
 			{% endfor %}
 		</article>
 		{% include "partials/inspector.html" %}
 	</div>
+	{% endif %}
 </div>
-{% endif %}

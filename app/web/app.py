@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.config import Settings, load_config
-from app.db import Database
+from app.db import Database, StorySummary
 from app.schemas import StoryPayload
 from app.text import tokenize
 from app.web.service import (
@@ -35,6 +35,20 @@ def _latest_story(settings: Settings) -> StoryPayload | None:
 		database.close()
 
 
+def _story_summaries(settings: Settings) -> list[StorySummary]:
+	database = Database(Path(settings.db_path))
+	try:
+		return database.list_stories()
+	finally:
+		database.close()
+
+
+def _selected_story_id(story: StoryPayload | None, stories: list[StorySummary]) -> int | None:
+	if story is None or not stories:
+		return None
+	return stories[0].id
+
+
 def _sentences(story: StoryPayload | None) -> list[dict[str, object]]:
 	if story is None:
 		return []
@@ -54,13 +68,23 @@ def _story_state(generator: StoryGenerator, story: StoryPayload | None) -> str:
 	return "generating"
 
 
-def _story_context(story: StoryPayload | None, state: str, direction: str) -> dict[str, object]:
+def _story_context(
+	story: StoryPayload | None,
+	state: str,
+	direction: str,
+	stories: list[StorySummary],
+	selected_story_id: int | None,
+	picker_oob: bool = False,
+) -> dict[str, object]:
 	return {
 		"story": story,
 		"sentences": _sentences(story),
 		"idle_text": IDLE_TEXT,
 		"state": state,
 		"direction": direction,
+		"stories": stories,
+		"selected_story_id": selected_story_id,
+		"picker_oob": picker_oob,
 	}
 
 
@@ -90,9 +114,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 		story = _latest_story(resolved_settings)
 		if story is None and generator.status != "error":
 			generator.start()
+		stories = _story_summaries(resolved_settings)
 		context = {
 			"title": APP_TITLE,
-			**_story_context(story, _story_state(generator, story), resolved_settings.direction),
+			**_story_context(
+				story,
+				_story_state(generator, story),
+				resolved_settings.direction,
+				stories,
+				_selected_story_id(story, stories),
+			),
 		}
 		return templates.TemplateResponse(request, "index.html", context)
 
@@ -101,27 +132,84 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 		story = _latest_story(resolved_settings)
 		if story is None and generator.status in ("idle", "ready"):
 			generator.start()
-		context = _story_context(story, _story_state(generator, story), resolved_settings.direction)
+		stories = _story_summaries(resolved_settings)
+		context = _story_context(
+			story,
+			_story_state(generator, story),
+			resolved_settings.direction,
+			stories,
+			_selected_story_id(story, stories),
+			picker_oob=True,
+		)
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
 
 	@application.post("/story/regenerate", response_class=HTMLResponse)
 	def regenerate(request: Request, topic: str = Form("")) -> Response:
 		generator.start(topic.strip() or None)
-		context = _story_context(None, "generating", resolved_settings.direction)
+		stories = _story_summaries(resolved_settings)
+		context = _story_context(
+			None, "generating", resolved_settings.direction, stories, None, picker_oob=True
+		)
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
 
 	@application.post("/story/upload", response_class=HTMLResponse)
 	def upload_story(request: Request, story_file: Annotated[UploadFile, File()]) -> Response:
 		story = _latest_story(resolved_settings)
+		stories = _story_summaries(resolved_settings)
 		text = _read_uploaded_text(story_file)
 		if text is None:
 			state = "ready" if story is not None else _story_state(generator, story)
-			context = _story_context(story, state, resolved_settings.direction)
+			context = _story_context(
+				story,
+				state,
+				resolved_settings.direction,
+				stories,
+				_selected_story_id(story, stories),
+				picker_oob=True,
+			)
 			context["upload_error"] = UPLOAD_ERROR_TEXT
 			return templates.TemplateResponse(request, "partials/story_body.html", context)
 		payload = build_uploaded_story(resolved_settings, story_file.filename or "", text)
 		generator.start_glossing(payload)
-		context = _story_context(None, "generating", resolved_settings.direction)
+		context = _story_context(
+			None, "generating", resolved_settings.direction, stories, None, picker_oob=True
+		)
+		return templates.TemplateResponse(request, "partials/story_body.html", context)
+
+	@application.get("/story/select", response_class=HTMLResponse)
+	def select_story(request: Request, story_id: int) -> Response:
+		database = Database(Path(resolved_settings.db_path))
+		try:
+			story = database.get_story(story_id)
+			stories = database.list_stories()
+		finally:
+			database.close()
+		if story is None:
+			raise HTTPException(status_code=404, detail="Story not found")
+		context = _story_context(
+			story, "ready", resolved_settings.direction, stories, story_id, picker_oob=True
+		)
+		return templates.TemplateResponse(request, "partials/story_body.html", context)
+
+	@application.post("/story/delete", response_class=HTMLResponse)
+	def delete_story(request: Request, story_id: int = Form(...)) -> Response:
+		database = Database(Path(resolved_settings.db_path))
+		try:
+			database.delete_story(story_id)
+			story = database.latest_story()
+			stories = database.list_stories()
+		finally:
+			database.close()
+		if story is None and generator.status != "error":
+			generator.start()
+		context = _story_context(
+			story,
+			_story_state(generator, story),
+			resolved_settings.direction,
+			stories,
+			_selected_story_id(story, stories),
+			picker_oob=True,
+		)
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
 
 	@application.post("/select", response_class=HTMLResponse)
@@ -129,9 +217,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 		request: Request,
 		sentence: int = Form(...),
 		token: int = Form(...),
+		story_id: int | None = Form(None),
 	) -> Response:
-		story = _latest_story(resolved_settings)
-		if story is None or not 0 <= sentence < len(story.sentences):
+		if story_id is None:
+			story = _latest_story(resolved_settings)
+		else:
+			database = Database(Path(resolved_settings.db_path))
+			try:
+				story = database.get_story(story_id)
+			finally:
+				database.close()
+		if story is None:
+			raise HTTPException(status_code=404, detail="Story not found")
+		if not 0 <= sentence < len(story.sentences):
 			raise HTTPException(status_code=404, detail="Sentence not found")
 		selected_sentence = story.sentences[sentence]
 		tokens = tokenize(selected_sentence.text)
@@ -157,8 +255,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			"lookup_link": lookup_link,
 			"sentence_lookup_link": sentence_lookup_link,
 			"sentence_text": selected_sentence.text,
-			"lookup_request": {"sentence": sentence, "token": token},
-			"oob_word": {"sentence": sentence, "token": token, "text": surface},
+			"lookup_request": {"sentence": sentence, "token": token, "story_id": story_id},
+			"oob_word": {
+				"sentence": sentence,
+				"token": token,
+				"text": surface,
+				"story_id": story_id,
+			},
 			"direction": resolved_settings.direction,
 		}
 		return templates.TemplateResponse(request, "partials/inspector.html", context)

@@ -39,13 +39,17 @@ function postSelection(word) {
 	if (typeof htmx === "undefined") {
 		return;
 	}
+	const values = {
+		sentence: word.dataset.sentence,
+		token: word.dataset.token,
+	};
+	if (word.dataset.story) {
+		values.story_id = word.dataset.story;
+	}
 	htmx.ajax("POST", "/select", {
 		target: "#inspector",
 		swap: "outerHTML",
-		values: {
-			sentence: word.dataset.sentence,
-			token: word.dataset.token,
-		},
+		values,
 	});
 }
 

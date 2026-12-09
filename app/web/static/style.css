@@ -39,9 +39,9 @@ body {
 
 .story-actions {
 	display: flex;
+	flex-direction: column;
 	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
+	justify-content: start;
 	gap: 0.5rem;
 	margin-top: 0.75rem;
 }
@@ -72,7 +72,7 @@ body {
 }
 
 .story-topic {
-	width: 20rem;
+	width: 24rem;
 	max-width: 100%;
 	min-width: 0;
 	background: var(--panel);
@@ -84,7 +84,7 @@ body {
 }
 
 .story-file {
-	max-width: 16rem;
+	width: 24rem;
 	color: var(--muted);
 	font: inherit;
 }
@@ -109,6 +109,53 @@ body {
 	color: var(--muted);
 }
 
+.story-picker {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.story-select {
+	flex: 1 1 14rem;
+	max-width: 24rem;
+	min-width: 0;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 0.25rem;
+	color: var(--foreground);
+	font: inherit;
+	padding: 0.35rem 0.6rem;
+}
+
+.remove-story {
+	background: transparent;
+	border: 1px solid var(--border);
+	border-radius: 0.25rem;
+	color: var(--foreground);
+	cursor: pointer;
+	font: inherit;
+	padding: 0.35rem 0.9rem;
+	white-space: nowrap;
+}
+
+.remove-story:hover:not(:disabled) {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+.remove-story:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.story-select:focus-visible,
+.remove-story:focus-visible {
+	border-color: var(--accent);
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
 .story-topic:focus-visible,
 .story-file:focus-visible,
 .new-story:focus-visible,
@@ -125,6 +172,7 @@ body {
 }
 
 .languages {
+	display: none;
 	margin: 0.5rem 0 0;
 	color: var(--muted);
 	font-size: 0.8rem;
@@ -249,6 +297,7 @@ body {
 .tagline,
 .empty-state {
 	color: var(--muted);
+	font-style: italic;
 }
 
 .empty-state {

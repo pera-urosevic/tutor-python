@@ -54,6 +54,7 @@ class StoryPayload(BaseModel):
 - **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation`. Selecting a word posts to `/select` with HTMX, which swaps in the inspector partial.
 - Word highlighting is driven by the selected word in the browser so the reader and inspector stay in sync.
 - **New story:** a topic input next to the button lets the learner describe the next story; the topic is posted to `/story/regenerate` and passed to `generate_story`, and an empty topic falls back to an everyday situation.
+- **Story picker:** a dropdown above the reader lists every saved story (title plus timestamp). Choosing one renders it, and a confirmed Remove button deletes the story on screen, then shows the newest remaining story or starts generating when none is left. The picker lives inside the swapped story partial, so it stays in sync after generation, upload, selection, and deletion. Word lookups carry the displayed story's id, so reading an older story still shows its own glosses.
 - **Theme:** the stylesheet follows the desktop color scheme with `prefers-color-scheme`: a light palette is the default and a dark palette overrides the same CSS custom properties; `color-scheme: light dark` keeps native controls in sync. No toggle or JavaScript.
 
 ### 3. Persistence (SQLite)
@@ -82,7 +83,7 @@ CREATE TABLE glosses (
 
 Migrations are a `PRAGMA user_version` check when the database opens: version 0 creates the tables and sets it to 1.
 
-`Database.save_story(story)` stores `StoryPayload.model_dump_json()` with the title, both languages, and a UTC timestamp; `Database.latest_story()` returns the newest row as `StoryPayload | None`, so a generated story can be reloaded on the next launch.
+`Database.save_story(story)` stores `StoryPayload.model_dump_json()` with the title, both languages, and a UTC timestamp; `Database.latest_story()` returns the newest row as `StoryPayload | None`, so a generated story can be reloaded on the next launch. `Database.list_stories()` returns id/title/created_at summaries newest first, `Database.get_story(story_id)` loads one saved payload, and `Database.delete_story(story_id)` removes a single row.
 
 `Database.put_gloss(target_lang, native_lang, token, context_hash, gloss)` upserts a `WordGloss` into the `glosses` table (`INSERT OR REPLACE`); `Database.get_gloss(...)` returns the cached `WordGloss | None` for the same key, so a fallback contextual lookup is not repeated for the same word in the same sentence context. The surface is reconstructed from the token and `pronunciation` is not persisted (there is no column for it).
 

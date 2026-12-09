@@ -137,3 +137,58 @@ def test_write_error_is_logged_not_raised(db: Database, caplog: pytest.LogCaptur
 		db.save_story(_story())
 		db.put_gloss("es", "en", "corre", "ctx1", _gloss())
 	assert caplog.text.count("SQLite error") == 2
+
+
+def test_list_stories_is_newest_first(db: Database) -> None:
+	db.save_story(_story("primero"))
+	db.save_story(_story("segundo"))
+
+	summaries = db.list_stories()
+
+	assert [summary.title for summary in summaries] == ["segundo", "primero"]
+	assert [summary.id for summary in summaries] == sorted(
+		(summary.id for summary in summaries), reverse=True
+	)
+	assert all(summary.created_at for summary in summaries)
+
+
+def test_list_stories_is_empty_initially(db: Database) -> None:
+	assert db.list_stories() == []
+
+
+def test_get_story_by_id(db: Database) -> None:
+	db.save_story(_story("primero"))
+	db.save_story(_story("segundo"))
+	newest_id = db.list_stories()[0].id
+
+	assert db.get_story(newest_id) == _story("segundo")
+
+
+def test_get_missing_story_returns_none(db: Database) -> None:
+	assert db.get_story(999) is None
+
+
+def test_delete_story_removes_only_the_chosen_row(db: Database) -> None:
+	db.save_story(_story("primero"))
+	db.save_story(_story("segundo"))
+	oldest_id = db.list_stories()[1].id
+
+	assert db.delete_story(oldest_id) is True
+
+	assert [summary.title for summary in db.list_stories()] == ["segundo"]
+	assert db.latest_story() == _story("segundo")
+
+
+def test_delete_missing_story_returns_false(db: Database) -> None:
+	assert db.delete_story(999) is False
+
+
+def test_story_collection_errors_are_logged_not_raised(
+	db: Database, caplog: pytest.LogCaptureFixture
+) -> None:
+	db.connection.close()
+	with caplog.at_level(logging.ERROR, logger="app.db"):
+		assert db.list_stories() == []
+		assert db.get_story(1) is None
+		assert db.delete_story(1) is False
+	assert caplog.text.count("SQLite error") == 3

@@ -1,0 +1,17 @@
+{% if stories %}
+<div id="story-picker" class="story-picker"{% if picker_oob %} hx-swap-oob="true"{% endif %}>
+	<select name="story_id" class="story-select" aria-label="Saved stories" hx-get="/story/select" hx-include="this" hx-target="#story" hx-swap="outerHTML" hx-indicator="#story">
+		{% if selected_story_id is none %}<option value="" selected disabled>Select a story…</option>{% endif %}
+		{% for saved in stories %}
+		<option value="{{ saved.id }}"{% if saved.id == selected_story_id %} selected{% endif %}>{{ saved.title }} · {{ saved.created_at[:16] | replace("T", " ") }}</option>
+		{% endfor %}
+	</select>
+	{% if selected_story_id is not none %}
+	<button type="button" class="remove-story" hx-post="/story/delete" hx-vals='{"story_id": {{ selected_story_id }}}' hx-target="#story" hx-swap="outerHTML" hx-indicator="#story" hx-confirm="Remove this story?">Remove</button>
+	{% else %}
+	<button type="button" class="remove-story" disabled>Remove</button>
+	{% endif %}
+</div>
+{% elif picker_oob %}
+<div id="story-picker" hx-swap-oob="delete"></div>
+{% endif %}
