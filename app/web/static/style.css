@@ -279,17 +279,6 @@ body {
 	color: var(--muted);
 }
 
-.inspector-retry {
-	margin-top: 0.75rem;
-	background: var(--accent);
-	border: none;
-	border-radius: 0.25rem;
-	color: var(--panel);
-	cursor: pointer;
-	font: inherit;
-	padding: 0.35rem 0.9rem;
-}
-
 .tagline {
 	margin: 0 0 1rem;
 }

@@ -94,7 +94,6 @@ def test_selecting_word_without_gloss_shows_error_without_lookup(
 
 	assert response.status_code == 200
 	assert LOOKUP_ERROR_TEXT in response.text
-	assert 'class="inspector-retry"' in response.text
 
 
 def test_selection_returns_highlighted_word_out_of_band(seeded_client: TestClient) -> None:

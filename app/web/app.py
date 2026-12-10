@@ -254,8 +254,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			"error": error,
 			"lookup_link": lookup_link,
 			"sentence_lookup_link": sentence_lookup_link,
+			"word_text": surface,
 			"sentence_text": selected_sentence.text,
-			"lookup_request": {"sentence": sentence, "token": token, "story_id": story_id},
 			"oob_word": {
 				"sentence": sentence,
 				"token": token,

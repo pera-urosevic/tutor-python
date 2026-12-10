@@ -117,14 +117,12 @@ def test_select_marks_inspector_as_loading_indicator(
 	assert 'hx-indicator="#inspector"' in response.text
 
 
-def test_miss_renders_error_partial_with_retry(client: TestClient) -> None:
+def test_miss_renders_error_partial(client: TestClient) -> None:
 	response = client.post("/select", data={"sentence": "0", "token": "1"})
 
 	assert response.status_code == 200
 	assert LOOKUP_ERROR_TEXT in response.text
-	assert 'class="inspector-retry"' in response.text
-	assert 'hx-post="/select"' in response.text
-	assert "Try again" in response.text
+	assert "Try again" not in response.text
 
 
 def test_pronunciation_placeholder_after_story_round_trip(
@@ -252,9 +250,27 @@ def test_select_renders_plain_sentence_when_lookup_url_empty(tmp_path: Path) -> 
 	assert 'target="_blank"' not in response.text
 
 
-def test_select_does_not_render_sentence_link_on_error(client: TestClient) -> None:
+def test_select_renders_lookup_links_on_error(client: TestClient) -> None:
 	response = client.post("/select", data={"sentence": "0", "token": "1"})
 
 	assert response.status_code == 200
-	assert 'class="inspector-sentence"' not in response.text
-	assert SENTENCE_TEXT not in response.text
+	assert LOOKUP_ERROR_TEXT in response.text
+	assert 'href="https://translate.google.com/?text=mundo"' in response.text
+	assert 'href="https://translate.google.com/?text=Hola%20mundo"' in response.text
+	assert ">Hola mundo</a>" in response.text
+	assert 'target="_blank"' in response.text
+	assert 'rel="noopener noreferrer"' in response.text
+
+
+def test_select_renders_plain_links_on_error_when_lookup_url_empty(tmp_path: Path) -> None:
+	settings = Settings(db_path=str(tmp_path / "tutor.db"), lookup_url="")
+	seed_story(settings)
+
+	with TestClient(create_app(settings)) as client:
+		response = client.post("/select", data={"sentence": "0", "token": "1"})
+
+	assert response.status_code == 200
+	assert LOOKUP_ERROR_TEXT in response.text
+	assert '<h2 class="inspector-word" dir="ltr">mundo</h2>' in response.text
+	assert '<p class="inspector-sentence">Hola mundo</p>' in response.text
+	assert 'target="_blank"' not in response.text

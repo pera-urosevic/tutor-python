@@ -3,10 +3,11 @@
 {% endif %}
 <aside id="inspector" class="inspector" data-idle-text="{{ idle_text }}">
 	{% if error %}
+	<h2 class="inspector-word" dir="{{ direction }}">{% if lookup_link %}<a href="{{ lookup_link }}" target="_blank" rel="noopener noreferrer">{{ word_text }}</a>{% else %}{{ word_text }}{% endif %}</h2>
 	<div class="inspector-error" role="alert">
 		<p>{{ error }}</p>
-		<button type="button" class="inspector-retry" hx-post="/select" hx-target="#inspector" hx-swap="outerHTML" hx-indicator="#inspector" hx-vals='{"sentence": {{ lookup_request.sentence }}, "token": {{ lookup_request.token }}{% if lookup_request.story_id is not none %}, "story_id": {{ lookup_request.story_id }}{% endif %}}'>Try again</button>
 	</div>
+	<p class="inspector-sentence">{% if sentence_lookup_link %}<a href="{{ sentence_lookup_link }}" target="_blank" rel="noopener noreferrer">{{ sentence_text }}</a>{% else %}{{ sentence_text }}{% endif %}</p>
 	{% elif gloss %}
 	<h2 class="inspector-word" dir="{{ direction }}">{% if lookup_link %}<a href="{{ lookup_link }}" target="_blank" rel="noopener noreferrer">{{ gloss.surface }}</a>{% else %}{{ gloss.surface }}{% endif %}</h2>
 	<p class="inspector-translation">{{ gloss.translation }}</p>
