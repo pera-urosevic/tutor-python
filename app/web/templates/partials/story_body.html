@@ -25,5 +25,13 @@
 		</article>
 		{% include "partials/inspector.html" %}
 	</div>
+	<section class="translation-practice">
+		<form class="translation-form" hx-post="/translation/check" hx-target="#translation-feedback" hx-swap="outerHTML" hx-indicator="#translation-feedback">
+			<textarea id="translation-input" class="translation-input" name="translation" rows="6" dir="auto" placeholder="Type your translation here…"></textarea>
+			{% if selected_story_id is not none %}<input type="hidden" name="story_id" value="{{ selected_story_id }}">{% endif %}
+			<button type="submit" class="translation-check">Check</button>
+		</form>
+		<div id="translation-feedback" class="translation-feedback" aria-live="polite"></div>
+	</section>
 	{% endif %}
 </div>

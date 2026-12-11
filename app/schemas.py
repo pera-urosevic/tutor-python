@@ -25,3 +25,14 @@ class StoryPayload(BaseModel):
 	target_lang: str
 	native_lang: str
 	sentences: list[SentencePayload]
+
+
+class TranslationCorrection(BaseModel):
+	original: str
+	corrected: str
+	explanation: str
+
+
+class TranslationFeedback(BaseModel):
+	verdict: str
+	corrections: list[TranslationCorrection]

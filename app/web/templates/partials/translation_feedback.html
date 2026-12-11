@@ -1,0 +1,17 @@
+<div id="translation-feedback" class="translation-feedback" aria-live="polite">
+	{% if error %}
+	<p class="translation-error" role="alert">{{ error }}</p>
+	{% elif feedback %}
+	<h2 class="translation-verdict" dir="auto">{{ feedback.verdict }}</h2>
+	{% if feedback.corrections %}
+	<h2 class="translation-heading">Corrections</h2>
+	<ul class="translation-corrections">
+		{% for correction in feedback.corrections %}
+		<li class="translation-correction">
+			<p class="correction-text" dir="auto"><span class="correction-original">{{ correction.original }}</span> → <span class="correction-corrected">{{ correction.corrected }}</span></p>
+			<p class="correction-explanation" dir="auto">{{ correction.explanation }}</p>
+		</li>
+		{% endfor %}
+	</ul>
+	{% endif %} {% endif %}
+</div>

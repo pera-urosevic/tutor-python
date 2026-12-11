@@ -7,7 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from app.config import Settings
 from app.db import Database
-from app.schemas import StoryPayload, WordGloss
+from app.schemas import StoryPayload, TranslationFeedback, WordGloss
 
 STORY_PROMPT = ChatPromptTemplate.from_messages(
 	[
@@ -42,6 +42,23 @@ GLOSS_PROMPT = ChatPromptTemplate.from_messages(
 	]
 )
 
+TRANSLATION_PROMPT = ChatPromptTemplate.from_messages(
+	[
+		(
+			"system",
+			(
+				"You review a language learner's translation. The story is in {target_lang} "
+				"and the learner translated it into {native_lang}. Compare the translation "
+				"with the story. Return a short verdict in {native_lang} and a list of "
+				"corrections: the learner's original text, the corrected text, and an "
+				"explanation of at most one sentence in {native_lang}. Return an empty "
+				"correction list when the translation is already good."
+			),
+		),
+		("human", "Story:\n{story}\n\nLearner translation:\n{translation}"),
+	]
+)
+
 
 def language_name(code: str) -> str:
 	try:
@@ -65,6 +82,34 @@ def generate_story(settings: Settings, topic: str | None = None) -> StoryPayload
 		}
 	)
 	return StoryPayload.model_validate(result)
+
+
+def check_translation(
+	settings: Settings,
+	story: StoryPayload,
+	translation: str,
+) -> TranslationFeedback | None:
+	chain = TRANSLATION_PROMPT | build_chat_model(settings).with_structured_output(
+		TranslationFeedback
+	)
+	story_text = " ".join(sentence.text for sentence in story.sentences)
+	for _attempt in range(2):
+		feedback: TranslationFeedback | None
+		try:
+			result = chain.invoke(
+				{
+					"target_lang": language_name(settings.target_lang),
+					"native_lang": language_name(settings.native_lang),
+					"story": story_text,
+					"translation": translation,
+				}
+			)
+			feedback = TranslationFeedback.model_validate(result)
+		except Exception:
+			feedback = None
+		if feedback is not None:
+			return feedback
+	return None
 
 
 def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) -> WordGloss | None:

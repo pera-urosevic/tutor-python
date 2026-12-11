@@ -2,14 +2,7 @@
 <header class="masthead">
 	<p class="tagline">Read a story in your target language, one word at a time.</p>
 	<p class="languages">{{ story.target_lang }} ⇒ {{ story.native_lang }}</p>
-	<div class="story-actions">
-		<!-- -->
-		{% include "partials/story_new.html" %}
-		<!-- -->
-		{% include "partials/story_upload.html" %}
-		<!-- -->
-		{% include "partials/story_picker.html" %}
-	</div>
+	<div class="story-actions">{% include "partials/story_upload.html" %} {% include "partials/story_new.html" %} {% include "partials/story_picker.html" %}</div>
 </header>
 {% include "partials/story_body.html" %}
 <script src="/static/app.js" defer></script>

@@ -15,9 +15,12 @@ from app.text import tokenize
 from app.web.service import (
 	IDLE_TEXT,
 	LOOKUP_ERROR_TEXT,
+	TRANSLATION_EMPTY_TEXT,
+	TRANSLATION_ERROR_TEXT,
 	UPLOAD_ERROR_TEXT,
 	StoryGenerator,
 	build_uploaded_story,
+	check_story_translation,
 	find_gloss,
 )
 
@@ -265,6 +268,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			"direction": resolved_settings.direction,
 		}
 		return templates.TemplateResponse(request, "partials/inspector.html", context)
+
+	@application.post("/translation/check", response_class=HTMLResponse)
+	def check_translation(
+		request: Request,
+		translation: str = Form(""),
+		story_id: int | None = Form(None),
+	) -> Response:
+		if story_id is None:
+			story = _latest_story(resolved_settings)
+		else:
+			database = Database(Path(resolved_settings.db_path))
+			try:
+				story = database.get_story(story_id)
+			finally:
+				database.close()
+		if story is None:
+			raise HTTPException(status_code=404, detail="Story not found")
+		text = translation.strip()
+		context: dict[str, object] = {}
+		if not text:
+			context["error"] = TRANSLATION_EMPTY_TEXT
+		else:
+			feedback = check_story_translation(resolved_settings, story, text)
+			if feedback is None:
+				context["error"] = TRANSLATION_ERROR_TEXT
+			else:
+				context["feedback"] = feedback
+		return templates.TemplateResponse(request, "partials/translation_feedback.html", context)
 
 	return application
 

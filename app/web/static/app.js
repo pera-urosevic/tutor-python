@@ -69,6 +69,17 @@ document.addEventListener("click", (event) => {
 	}
 });
 
+document.addEventListener("submit", (event) => {
+	const target = event.target;
+	if (!(target instanceof Element) || !target.closest(".translation-form")) {
+		return;
+	}
+	const feedback = document.getElementById("translation-feedback");
+	if (feedback) {
+		feedback.replaceChildren();
+	}
+});
+
 document.addEventListener("keydown", (event) => {
 	if (isTextEntry(event.target)) {
 		return;

@@ -9,7 +9,13 @@ from langchain_core.runnables import RunnableLambda
 from app import chains
 from app.config import Settings
 from app.db import Database
-from app.schemas import StoryPayload, WordGloss
+from app.schemas import (
+	SentencePayload,
+	StoryPayload,
+	TranslationCorrection,
+	TranslationFeedback,
+	WordGloss,
+)
 
 
 def _story(title: str = "El gato") -> StoryPayload:
@@ -18,6 +24,28 @@ def _story(title: str = "El gato") -> StoryPayload:
 
 def _gloss() -> WordGloss:
 	return WordGloss(surface="corre", lemma="correr", translation="runs", pos="VERB")
+
+
+def _translation_feedback() -> TranslationFeedback:
+	return TranslationFeedback(
+		verdict="Close.",
+		corrections=[
+			TranslationCorrection(
+				original="The cat sleep.",
+				corrected="The cat sleeps.",
+				explanation="Third person singular takes -s.",
+			)
+		],
+	)
+
+
+def _translation_story(text: str = "El gato duerme.") -> StoryPayload:
+	return StoryPayload(
+		title="El gato",
+		target_lang="es",
+		native_lang="en",
+		sentences=[SentencePayload(text=text, glosses=[])],
+	)
 
 
 def _context_hash(sentence: str) -> str:
@@ -216,3 +244,46 @@ def test_lookup_gloss_returns_none_after_two_failures(
 	assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") is None
 	assert calls == 2
 	assert db.get_gloss("es", "en", "corre", _context_hash("El niño corre.")) is None
+
+
+def test_check_translation_returns_feedback(monkeypatch: pytest.MonkeyPatch) -> None:
+	_stub_chat_model(monkeypatch, lambda _prompt: _translation_feedback())
+	result = chains.check_translation(Settings(), _translation_story(), "The cat sleep.")
+	assert result == _translation_feedback()
+
+
+def test_check_translation_prompt_includes_story_translation_and_languages(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	prompts: list[str] = []
+
+	def respond(prompt: Any) -> TranslationFeedback:
+		prompts.append(str(prompt))
+		return _translation_feedback()
+
+	_stub_chat_model(monkeypatch, respond)
+	chains.check_translation(
+		Settings(target_lang="de", native_lang="fr"),
+		_translation_story("Die Katze schläft."),
+		"The cat sleep.",
+	)
+	assert "Die Katze schläft." in prompts[0]
+	assert "The cat sleep." in prompts[0]
+	assert "The story is in German" in prompts[0]
+	assert "translated it into French" in prompts[0]
+	assert "at most one sentence" in prompts[0]
+
+
+def test_check_translation_returns_none_after_two_failures(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	calls = 0
+
+	def respond(_prompt: Any) -> TranslationFeedback:
+		nonlocal calls
+		calls += 1
+		raise RuntimeError("boom")
+
+	_stub_chat_model(monkeypatch, respond)
+	assert chains.check_translation(Settings(), _translation_story(), "The cat sleep.") is None
+	assert calls == 2

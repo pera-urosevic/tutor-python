@@ -7,7 +7,7 @@ from typing import Literal
 from app import chains
 from app.config import Settings
 from app.db import Database
-from app.schemas import SentencePayload, StoryPayload, WordGloss
+from app.schemas import SentencePayload, StoryPayload, TranslationFeedback, WordGloss
 from app.text import normalize, tokenize
 
 logger = logging.getLogger(__name__)
@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 IDLE_TEXT = "Select a word"
 LOOKUP_ERROR_TEXT = "Could not look up this word."
 UPLOAD_ERROR_TEXT = "Could not read that file."
+TRANSLATION_EMPTY_TEXT = "Type a translation first."
+TRANSLATION_ERROR_TEXT = "Could not check this translation."
 DEFAULT_UPLOAD_TITLE = "Uploaded story"
 
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
@@ -109,6 +111,14 @@ def build_uploaded_story(settings: Settings, filename: str, text: str) -> StoryP
 			SentencePayload(text=sentence, glosses=[]) for sentence in split_sentences(text)
 		],
 	)
+
+
+def check_story_translation(
+	settings: Settings,
+	story: StoryPayload,
+	translation: str,
+) -> TranslationFeedback | None:
+	return chains.check_translation(settings, story, translation)
 
 
 def lookup_missing_gloss(settings: Settings, sentence: str, token: str) -> WordGloss | None:

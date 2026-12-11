@@ -56,6 +56,7 @@ class StoryPayload(BaseModel):
 - **New story:** a topic input next to the button lets the learner describe the next story; the topic is posted to `/story/regenerate` and passed to `generate_story`, and an empty topic falls back to an everyday situation.
 - **Story picker:** a dropdown above the reader lists every saved story (title plus timestamp). Choosing one renders it, and a confirmed Remove button deletes the story on screen, then shows the newest remaining story or starts generating when none is left. The picker lives inside the swapped story partial, so it stays in sync after generation, upload, selection, and deletion. Word lookups carry the displayed story's id, so reading an older story still shows its own glosses.
 - **Theme:** the stylesheet follows the desktop color scheme with `prefers-color-scheme`: a light palette is the default and a dark palette overrides the same CSS custom properties; `color-scheme: light dark` keeps native controls in sync. No toggle or JavaScript.
+- **Translation practice:** below the story, a textarea takes the learner's translation of the whole story and a `Check` button posts it to `/translation/check` with HTMX. Clicking `Check` clears the previous feedback immediately. The route loads the displayed story (by id, or the latest) and asks the chat model for a verdict and a list of corrections (original, corrected, one-sentence explanation), rendered below the button. The panel lives inside the swapped story partial and is not persisted.
 
 ### 3. Persistence (SQLite)
 
@@ -135,7 +136,8 @@ app/
     │   ├── index.html
     │   └── partials/
     │       ├── inspector.html
-    │       └── story_body.html
+    │       ├── story_body.html
+    │       └── translation_feedback.html
     └── static/
         ├── app.js
         └── style.css
