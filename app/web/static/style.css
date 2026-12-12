@@ -264,16 +264,31 @@ body {
 	font-style: italic;
 }
 
-.inspector.htmx-request {
-	opacity: 0.6;
+.inspector.htmx-request > * {
+	animation: inspector-hide 0s 50ms forwards;
 }
 
 .inspector.htmx-request::after {
 	content: "Looking up…";
-	display: block;
-	margin-top: 0.5rem;
+	position: absolute;
+	top: 1rem;
+	left: 1.25rem;
 	color: var(--muted);
 	font-style: italic;
+	visibility: hidden;
+	animation: inspector-show 0s 50ms forwards;
+}
+
+@keyframes inspector-hide {
+	to {
+		visibility: hidden;
+	}
+}
+
+@keyframes inspector-show {
+	to {
+		visibility: visible;
+	}
 }
 
 .inspector-error {
