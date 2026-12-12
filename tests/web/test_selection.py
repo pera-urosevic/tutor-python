@@ -64,6 +64,28 @@ def empty_client(tmp_path: Path) -> Iterator[TestClient]:
 	yield from make_client(tmp_path, None)
 
 
+def make_prefix_story() -> StoryPayload:
+	return StoryPayload(
+		title="Prefix story",
+		target_lang="xx",
+		native_lang="yy",
+		sentences=[
+			SentencePayload(
+				text="prefix.",
+				glosses=[
+					WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
+					WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
+				],
+			)
+		],
+	)
+
+
+@pytest.fixture
+def prefix_client(tmp_path: Path) -> Iterator[TestClient]:
+	yield from make_client(tmp_path, make_prefix_story())
+
+
 def test_find_gloss_matches_case_and_punctuation() -> None:
 	sentence = make_story().sentences[0]
 
@@ -71,6 +93,77 @@ def test_find_gloss_matches_case_and_punctuation() -> None:
 
 	assert gloss is not None
 	assert gloss.translation == "fox"
+
+
+def test_find_gloss_merges_adjacent_prefix_glosses() -> None:
+	sentence = SentencePayload(
+		text="prefix.",
+		glosses=[
+			WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
+			WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
+		],
+	)
+
+	gloss = find_gloss(sentence, "prefix")
+
+	assert gloss is not None
+	assert gloss.surface == "prefix"
+	assert gloss.translation == "before attach"
+	assert gloss.lemma == "fix"
+
+
+def test_find_gloss_prefers_exact_match_over_merge() -> None:
+	sentence = SentencePayload(
+		text="prefix",
+		glosses=[
+			WordGloss(surface="prefix", lemma="fix", translation="exact", pos="noun"),
+			WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
+			WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
+		],
+	)
+
+	gloss = find_gloss(sentence, "prefix")
+
+	assert gloss is not None
+	assert gloss.translation == "exact"
+
+
+def test_find_gloss_does_not_merge_non_adjacent_glosses() -> None:
+	sentence = SentencePayload(
+		text="prefix",
+		glosses=[
+			WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
+			WordGloss(surface="mid", lemma="mid", translation="middle", pos="root"),
+			WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
+		],
+	)
+
+	assert find_gloss(sentence, "prefix") is None
+
+
+def test_find_gloss_does_not_merge_overshooting_glosses() -> None:
+	sentence = SentencePayload(
+		text="prefi",
+		glosses=[
+			WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
+			WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
+		],
+	)
+
+	assert find_gloss(sentence, "prefi") is None
+
+
+def test_find_gloss_returns_none_when_nothing_matches() -> None:
+	sentence = make_story().sentences[0]
+
+	assert find_gloss(sentence, "missing") is None
+
+
+def test_selecting_split_prefix_word_returns_merged_gloss(prefix_client: TestClient) -> None:
+	response = prefix_client.post("/select", data={"sentence": "0", "token": "0"})
+
+	assert response.status_code == 200
+	assert "before attach" in response.text
 
 
 def test_selecting_word_with_gloss_returns_gloss(seeded_client: TestClient) -> None:

@@ -140,6 +140,44 @@ def test_gloss_story_glosses_every_word_once_per_sentence(
 	]
 
 
+def test_gloss_story_relosses_only_unmatched_tokens(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	settings = make_settings(tmp_path)
+	calls: list[tuple[str, str]] = []
+
+	def counting_gloss(
+		_settings: Settings, _database: Database, sentence: str, token: str
+	) -> WordGloss:
+		calls.append((sentence, token))
+		return WordGloss(surface=f"stem:{token}", lemma="x", translation="x", pos="noun")
+
+	monkeypatch.setattr(chains, "lookup_gloss", counting_gloss)
+	story = StoryPayload(
+		title="T",
+		target_lang="xx",
+		native_lang="yy",
+		sentences=[
+			SentencePayload(
+				text="prefix now.",
+				glosses=[
+					WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
+					WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
+				],
+			)
+		],
+	)
+
+	result = gloss_story(settings, story)
+
+	assert calls == [("prefix now.", "now.")]
+	assert [gloss.surface for gloss in result.sentences[0].glosses] == [
+		"pre",
+		"fix",
+		"now.",
+	]
+
+
 def test_index_renders_upload_form(tmp_path: Path) -> None:
 	settings = make_settings(tmp_path)
 	seed_story(settings, make_story())

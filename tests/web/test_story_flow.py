@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app import chains
 from app.config import Settings
 from app.db import Database
-from app.schemas import SentencePayload, StoryPayload
+from app.schemas import SentencePayload, StoryPayload, WordGloss
 from app.web.app import create_app
 
 GENERATING_TEXT = "Generating story..."
@@ -44,6 +44,16 @@ def poll_story(client: TestClient, expected: str, timeout: float = 5.0) -> str:
 			return response.text
 		time.sleep(0.01)
 	raise AssertionError(f"{expected!r} did not appear in /story")
+
+
+@pytest.fixture(autouse=True)
+def _fake_contextual_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+	def fake_lookup(
+		_settings: Settings, _database: Database, _sentence: str, token: str
+	) -> WordGloss:
+		return WordGloss(surface=token, lemma=token, translation=f"gloss:{token}", pos="noun")
+
+	monkeypatch.setattr(chains, "lookup_gloss", fake_lookup)
 
 
 def test_existing_story_renders_without_generation(
@@ -110,6 +120,43 @@ def test_finished_generation_is_persisted_and_rendered(
 		database.close()
 	assert stored is not None
 	assert stored.title == "El zorro"
+
+
+def test_generated_story_is_glossed_before_saving(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	settings = make_settings(tmp_path)
+	story = StoryPayload(
+		title="T",
+		target_lang="xx",
+		native_lang="yy",
+		sentences=[
+			SentencePayload(
+				text="foo bar baz.",
+				glosses=[
+					WordGloss(surface="foo", lemma="foo", translation="first", pos="noun"),
+					WordGloss(surface="bar", lemma="bar", translation="second", pos="noun"),
+				],
+			)
+		],
+	)
+
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		return story
+
+	monkeypatch.setattr(chains, "generate_story", fake_generate)
+	with TestClient(create_app(settings)) as client:
+		client.get("/")
+		poll_story(client, ">T</h1>")
+
+	database = Database(Path(settings.db_path))
+	try:
+		stored = database.latest_story()
+	finally:
+		database.close()
+	assert stored is not None
+	assert [gloss.surface for gloss in stored.sentences[0].glosses] == ["foo", "bar", "baz."]
+	assert stored.sentences[0].glosses[-1].translation == "gloss:baz."
 
 
 def test_generation_error_renders_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

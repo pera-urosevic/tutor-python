@@ -49,9 +49,10 @@ class StoryGenerator:
 	def _generate(self) -> None:
 		try:
 			story = chains.generate_story(self.settings, self._topic)
+			glossed = gloss_story(self.settings, story)
 			database = Database(Path(self.settings.db_path))
 			try:
-				database.save_story(story)
+				database.save_story(glossed)
 			finally:
 				database.close()
 		except Exception:
@@ -87,12 +88,31 @@ class StoryGenerator:
 			self._status = status
 
 
-def find_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
+def resolve_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
 	surface = normalize(token)
 	for gloss in sentence.glosses:
 		if gloss.normalized_surface == surface:
 			return gloss
+	merged: list[WordGloss] = []
+	for gloss in sentence.glosses:
+		merged.append(gloss)
+		joined = "".join(part.normalized_surface for part in merged)
+		if joined == surface:
+			stem = merged[-1]
+			return WordGloss(
+				surface=token,
+				lemma=stem.lemma,
+				translation=" ".join(part.translation for part in merged),
+				pos=stem.pos,
+				pronunciation=stem.pronunciation,
+			)
+		if not surface.startswith(joined):
+			merged.clear()
 	return None
+
+
+def find_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
+	return resolve_gloss(sentence, token)
 
 
 def split_sentences(text: str) -> list[str]:
@@ -134,16 +154,23 @@ def gloss_story(settings: Settings, story: StoryPayload) -> StoryPayload:
 	processed: list[SentencePayload] = []
 	for sentence in story.sentences:
 		glosses = list(sentence.glosses)
-		known = {gloss.normalized_surface for gloss in glosses}
 		for token in tokenize(sentence.text):
 			surface = normalize(token)
-			if not surface or surface in known:
+			current = SentencePayload(text=sentence.text, glosses=glosses)
+			if not surface or resolve_gloss(current, token) is not None:
 				continue
 			gloss = lookup_missing_gloss(settings, sentence.text, token)
 			if gloss is None:
 				continue
-			glosses.append(gloss)
-			known.add(gloss.normalized_surface)
+			glosses.append(
+				WordGloss(
+					surface=token,
+					lemma=gloss.lemma,
+					translation=gloss.translation,
+					pos=gloss.pos,
+					pronunciation=gloss.pronunciation,
+				)
+			)
 		processed.append(SentencePayload(text=sentence.text, glosses=glosses))
 	return StoryPayload(
 		title=story.title,
