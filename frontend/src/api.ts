@@ -64,6 +64,18 @@ export async function fetchStory(): Promise<StoryStateResponse> {
 	return (await response.json()) as StoryStateResponse;
 }
 
+export async function regenerateStory(): Promise<StoryStateResponse> {
+	const response = await fetch("/api/story/regenerate", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({}),
+	});
+	if (!response.ok) {
+		throw new Error(`Failed to regenerate story: ${response.status}`);
+	}
+	return (await response.json()) as StoryStateResponse;
+}
+
 export async function selectWord(request: SelectRequest): Promise<SelectResponse> {
 	const response = await fetch("/api/select", {
 		method: "POST",

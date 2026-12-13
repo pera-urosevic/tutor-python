@@ -23,6 +23,22 @@ const readyState: StoryStateResponse = {
 	upload_error: null,
 };
 
+const generatingState: StoryStateResponse = {
+	...readyState,
+	state: "generating",
+	selected_story_id: null,
+	stories: [],
+	story: null,
+};
+
+const errorState: StoryStateResponse = {
+	...readyState,
+	state: "error",
+	selected_story_id: null,
+	stories: [],
+	story: null,
+};
+
 interface FetchResponse {
 	ok: boolean;
 	status: number;
@@ -107,9 +123,53 @@ function stubFetch(
 	return { fetchMock, selectRequests };
 }
 
+function stubStoryFetch(
+	storyHandler: (callIndex: number) => Promise<FetchResponse>,
+	regenerateHandler: () => Promise<FetchResponse> = async () => okResponse(generatingState),
+) {
+	let storyCallCount = 0;
+	const regenerateRequests: Array<Record<string, unknown>> = [];
+	const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+		if (url === "/api/story") {
+			const callIndex = storyCallCount;
+			storyCallCount += 1;
+			return storyHandler(callIndex);
+		}
+		if (url === "/api/story/regenerate") {
+			regenerateRequests.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+			return regenerateHandler();
+		}
+		throw new Error(`Unexpected fetch: ${String(url)}`);
+	});
+	vi.stubGlobal("fetch", fetchMock);
+	return {
+		fetchMock,
+		regenerateRequests,
+		getStoryCallCount: () => storyCallCount,
+	};
+}
+
+async function flushAsync(): Promise<void> {
+	await act(async () => {
+		for (let index = 0; index < 10; index += 1) {
+			await Promise.resolve();
+		}
+	});
+}
+
+async function advanceTimers(milliseconds: number): Promise<void> {
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(milliseconds);
+		for (let index = 0; index < 10; index += 1) {
+			await Promise.resolve();
+		}
+	});
+}
+
 describe("App", () => {
 	afterEach(() => {
 		cleanup();
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 		document.querySelectorAll("input, textarea, select").forEach((element) => {
 			element.remove();
@@ -377,5 +437,158 @@ describe("App", () => {
 		const inspector = container.querySelector("#inspector");
 		expect(inspector?.querySelectorAll("a")).toHaveLength(0);
 		expect(container.querySelector(".word.selected")?.id).toBe("word-0-1");
+	});
+
+	it("renders the generating state with no reader or inspector", async () => {
+		stubStoryFetch(async () => okResponse(generatingState));
+		const { container } = render(<App />);
+
+		expect(await screen.findByText("Generating story...")).toBeInTheDocument();
+		expect(container.querySelector(".generating")).toBeInTheDocument();
+		expect(container.querySelector(".generating-text")).toHaveTextContent("Generating story...");
+		expect(container.querySelectorAll(".word")).toHaveLength(0);
+		expect(container.querySelector(".reader")).not.toBeInTheDocument();
+		expect(container.querySelector("#inspector")).not.toBeInTheDocument();
+	});
+
+	it("polls GET /api/story every 2000 ms while generating and stops after ready", async () => {
+		vi.useFakeTimers();
+		const payloads = [generatingState, generatingState, readyState];
+		const { getStoryCallCount } = stubStoryFetch(async (callIndex) =>
+			okResponse(payloads[Math.min(callIndex, payloads.length - 1)]),
+		);
+		const { container } = render(<App />);
+		await flushAsync();
+
+		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+		expect(getStoryCallCount()).toBe(1);
+
+		await advanceTimers(1999);
+		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+		expect(getStoryCallCount()).toBe(1);
+
+		await advanceTimers(1);
+		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+		expect(getStoryCallCount()).toBe(2);
+
+		await advanceTimers(2000);
+		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
+		expect(screen.getByText("Select a word")).toBeInTheDocument();
+		expect(container.querySelectorAll(".word.selected")).toHaveLength(0);
+		expect(getStoryCallCount()).toBe(3);
+
+		await advanceTimers(10000);
+		expect(getStoryCallCount()).toBe(3);
+	});
+
+	it("stops polling on unmount", async () => {
+		vi.useFakeTimers();
+		const { getStoryCallCount } = stubStoryFetch(async () => okResponse(generatingState));
+		const { unmount } = render(<App />);
+		await flushAsync();
+		expect(getStoryCallCount()).toBe(1);
+
+		unmount();
+		await advanceTimers(10000);
+		expect(getStoryCallCount()).toBe(1);
+	});
+
+	it("ignores a stale poll response arriving after a newer poll applied the ready story", async () => {
+		vi.useFakeTimers();
+		const firstPoll = deferred<FetchResponse>();
+		const { getStoryCallCount } = stubStoryFetch(async (callIndex) => {
+			if (callIndex === 1) {
+				return firstPoll.promise;
+			}
+			if (callIndex === 2) {
+				return okResponse(readyState);
+			}
+			return okResponse(generatingState);
+		});
+		render(<App />);
+		await flushAsync();
+		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+
+		await advanceTimers(2000);
+		expect(getStoryCallCount()).toBe(2);
+		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+
+		await advanceTimers(2000);
+		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
+		expect(getStoryCallCount()).toBe(3);
+
+		firstPoll.resolve(okResponse(generatingState));
+		await flushAsync();
+		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
+		expect(screen.queryByText("Generating story...")).not.toBeInTheDocument();
+
+		await advanceTimers(4000);
+		expect(getStoryCallCount()).toBe(3);
+	});
+
+	it("renders the error state with an enabled Try again button", async () => {
+		stubStoryFetch(async () => okResponse(errorState));
+		const { container } = render(<App />);
+
+		const button = await screen.findByRole("button", { name: "Try again" });
+		expect(container.querySelector(".story-error")).toHaveAttribute("role", "alert");
+		expect(container.querySelector(".story-error-text")).toHaveTextContent(
+			"Could not generate a story.",
+		);
+		expect(container.querySelector(".story-retry")).toHaveTextContent("Try again");
+		expect(button).toHaveAttribute("type", "button");
+		expect(button).not.toBeDisabled();
+		expect(container.querySelectorAll(".word")).toHaveLength(0);
+	});
+
+	it("posts {} to regenerate on Try again, shows generating, and resumes polling", async () => {
+		vi.useFakeTimers();
+		const { fetchMock, regenerateRequests, getStoryCallCount } = stubStoryFetch(
+			async (callIndex) => okResponse(callIndex === 0 ? errorState : readyState),
+		);
+		render(<App />);
+		await flushAsync();
+
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+		await flushAsync();
+
+		expect(regenerateRequests).toEqual([{}]);
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/story/regenerate",
+			expect.objectContaining({ method: "POST", body: "{}" }),
+		);
+		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+
+		await advanceTimers(2000);
+		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
+		expect(getStoryCallCount()).toBe(2);
+
+		await advanceTimers(4000);
+		expect(getStoryCallCount()).toBe(2);
+	});
+
+	it("disables Try again while a regenerate request is pending and during the generating window", async () => {
+		vi.useFakeTimers();
+		const pendingRegenerate = deferred<FetchResponse>();
+		stubStoryFetch(
+			async () => okResponse(errorState),
+			() => pendingRegenerate.promise,
+		);
+		render(<App />);
+		await flushAsync();
+
+		const button = screen.getByRole("button", { name: "Try again" });
+		expect(button).not.toBeDisabled();
+		fireEvent.click(button);
+		await flushAsync();
+		expect(button).toBeDisabled();
+
+		pendingRegenerate.resolve(okResponse(generatingState));
+		await flushAsync();
+		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+
+		await advanceTimers(2000);
+		expect(screen.getByRole("button", { name: "Try again" })).not.toBeDisabled();
 	});
 });

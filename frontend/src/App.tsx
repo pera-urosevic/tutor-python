@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	fetchStory,
+	regenerateStory,
 	selectWord,
 	type SelectRequest,
 	type SelectResponse,
@@ -24,25 +25,81 @@ export default function App() {
 	const [selected, setSelected] = useState<WordSelection | null>(null);
 	const [inspectorResult, setInspectorResult] = useState<SelectResponse | null>(null);
 	const [isLookingUp, setIsLookingUp] = useState(false);
+	const [isRegenerating, setIsRegenerating] = useState(false);
 	const selectSequenceRef = useRef(0);
+	const storySequenceRef = useRef(0);
+
+	const applyStoryState = useCallback((data: StoryStateResponse) => {
+		selectSequenceRef.current += 1;
+		setSelected(null);
+		setInspectorResult(null);
+		setIsLookingUp(false);
+		setStoryState(data);
+	}, []);
+
+	const isGenerating = storyState?.state === "generating";
 
 	useEffect(() => {
 		let cancelled = false;
+		storySequenceRef.current += 1;
+		const sequence = storySequenceRef.current;
 		fetchStory()
 			.then((data) => {
-				if (!cancelled) {
-					setStoryState(data);
+				if (!cancelled && sequence === storySequenceRef.current) {
+					applyStoryState(data);
 				}
 			})
 			.catch(() => {
-				if (!cancelled) {
+				if (!cancelled && sequence === storySequenceRef.current) {
 					setStoryState(null);
 				}
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [applyStoryState]);
+
+	useEffect(() => {
+		if (!isGenerating) {
+			return;
+		}
+		const intervalId = setInterval(() => {
+			storySequenceRef.current += 1;
+			const sequence = storySequenceRef.current;
+			fetchStory()
+				.then((data) => {
+					if (sequence === storySequenceRef.current) {
+						applyStoryState(data);
+					}
+				})
+				.catch(() => {
+					// Keep polling; the next tick retries the fetch.
+				});
+		}, 2000);
+		return () => {
+			clearInterval(intervalId);
+			storySequenceRef.current += 1;
+		};
+	}, [isGenerating, applyStoryState]);
+
+	const handleRetry = useCallback(async () => {
+		if (isRegenerating) {
+			return;
+		}
+		storySequenceRef.current += 1;
+		const sequence = storySequenceRef.current;
+		setIsRegenerating(true);
+		try {
+			const data = await regenerateStory();
+			if (sequence === storySequenceRef.current) {
+				applyStoryState(data);
+			}
+		} catch {
+			// Keep the error state so "Try again" can be clicked again.
+		} finally {
+			setIsRegenerating(false);
+		}
+	}, [applyStoryState, isRegenerating]);
 
 	const sentences = storyState?.story?.sentences ?? [];
 	const words = useMemo(
@@ -135,6 +192,36 @@ export default function App() {
 		return (
 			<main className="page">
 				<p>Loading...</p>
+			</main>
+		);
+	}
+
+	if (storyState.state === "generating") {
+		return (
+			<main className="page">
+				<div className="generating">
+					<p className="generating-text">Generating story...</p>
+				</div>
+			</main>
+		);
+	}
+
+	if (storyState.state === "error") {
+		return (
+			<main className="page">
+				<div className="story-error" role="alert">
+					<p className="story-error-text">Could not generate a story.</p>
+					<button
+						type="button"
+						className="story-retry"
+						disabled={isRegenerating || isGenerating}
+						onClick={() => {
+							void handleRetry();
+						}}
+					>
+						Try again
+					</button>
+				</div>
 			</main>
 		);
 	}
