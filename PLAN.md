@@ -141,7 +141,9 @@ app/
     │       └── translation_feedback.html
     └── static/
         ├── app.js
-        └── style.css
+        ├── style.css
+        └── react/       # built Vite output, served at /react
+frontend/              # Vite + React + TypeScript source (built into app/web/static/react/)
 
 tests/               # mirrors app/; one test file per module
 ├── conftest.py      # shared fixtures (temporary Database)

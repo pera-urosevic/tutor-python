@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -44,6 +44,7 @@ APP_TITLE = "Tutor"
 PACKAGE_DIR = Path(__file__).parent
 TEMPLATES_DIR = PACKAGE_DIR / "templates"
 STATIC_DIR = PACKAGE_DIR / "static"
+REACT_INDEX_FILE = STATIC_DIR / "react" / "index.html"
 
 
 def _story_context(
@@ -92,6 +93,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			),
 		}
 		return templates.TemplateResponse(request, "index.html", context)
+
+	@application.get("/react")
+	def react_shell() -> Response:
+		if not REACT_INDEX_FILE.is_file():
+			raise HTTPException(status_code=404, detail="React frontend build not found")
+		return FileResponse(REACT_INDEX_FILE)
 
 	@application.get("/story", response_class=HTMLResponse)
 	def story(request: Request) -> Response:
