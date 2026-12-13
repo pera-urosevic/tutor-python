@@ -16,7 +16,7 @@ Handle the non-ready story states on `/react` as the HTMX `story_body.html` does
 - [x] Poll `GET /api/story` every 2000 ms while the state is `generating`, replacing page state with each response and stopping the interval as soon as the state is no longer `generating`, including on unmount (check: fake-timer test advances through generating to ready and confirms no further fetches after ready)
 - [x] Render the error state with `story-error`/`story-error-text` classes, exact text `Could not generate a story.`, and a `story-retry` "Try again" button (check: mocked error state renders the button)
 - [x] Post `{}` to `/api/story/regenerate` from `api.ts` when "Try again" is clicked, replace page state with the response, and resume polling from the generating state (check: clicking the button posts once and the returned generating state restarts the poll)
-- [x] Disable the retry button while a regenerate request is in flight or the state is `generating`, porting the task 049 button lock to this page (check: button is disabled during the mocked pending request and the following generating window)
+- [x] Disable the retry button while a regenerate request is in flight or the state is `generating` (check: button is disabled during the mocked pending request and the following generating window)
 
 ## Verification
 

@@ -1,6 +1,7 @@
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,9 +11,6 @@ from app.config import Settings
 from app.db import Database
 from app.schemas import SentencePayload, StoryPayload, WordGloss
 from app.web.app import create_app
-
-GENERATING_TEXT = "Generating story..."
-ERROR_TEXT = "Could not generate a story."
 
 
 def make_story(title: str = "El zorro") -> StoryPayload:
@@ -36,14 +34,25 @@ def seed_story(settings: Settings, story: StoryPayload) -> None:
 		database.close()
 
 
-def poll_story(client: TestClient, expected: str, timeout: float = 5.0) -> str:
+def poll_title(client: TestClient, title: str, timeout: float = 5.0) -> dict[str, Any]:
 	deadline = time.monotonic() + timeout
 	while time.monotonic() < deadline:
-		response = client.get("/story")
-		if expected in response.text:
-			return response.text
+		payload: dict[str, Any] = client.get("/api/story").json()
+		story = payload["story"]
+		if story is not None and story["title"] == title:
+			return payload
 		time.sleep(0.01)
-	raise AssertionError(f"{expected!r} did not appear in /story")
+	raise AssertionError(f"{title!r} did not appear in /api/story")
+
+
+def poll_state(client: TestClient, state: str, timeout: float = 5.0) -> dict[str, Any]:
+	deadline = time.monotonic() + timeout
+	while time.monotonic() < deadline:
+		payload: dict[str, Any] = client.get("/api/story").json()
+		if payload["state"] == state:
+			return payload
+		time.sleep(0.01)
+	raise AssertionError(f"state {state!r} did not appear in /api/story")
 
 
 @pytest.fixture(autouse=True)
@@ -56,7 +65,7 @@ def _fake_contextual_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setattr(chains, "lookup_gloss", fake_lookup)
 
 
-def test_existing_story_renders_without_generation(
+def test_existing_story_returns_without_generation(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 	settings = make_settings(tmp_path)
@@ -69,38 +78,14 @@ def test_existing_story_renders_without_generation(
 
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
 	with TestClient(create_app(settings)) as client:
-		response = client.get("/")
+		response = client.get("/api/story")
 
 	assert response.status_code == 200
-	assert "El zorro" in response.text
-	assert GENERATING_TEXT not in response.text
+	assert response.json()["story"]["title"] == "El zorro"
 	assert calls == []
 
 
-def test_empty_database_starts_generation_and_polls(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = make_settings(tmp_path)
-	started = threading.Event()
-
-	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
-		started.set()
-		return make_story()
-
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	with TestClient(create_app(settings)) as client:
-		response = client.get("/")
-
-		assert response.status_code == 200
-		assert GENERATING_TEXT in response.text
-		assert 'hx-get="/story"' in response.text
-		assert 'hx-trigger="every 2s"' in response.text
-		assert started.wait(timeout=5)
-
-
-def test_finished_generation_is_persisted_and_rendered(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_finished_generation_is_persisted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	settings = make_settings(tmp_path)
 
 	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
@@ -108,11 +93,10 @@ def test_finished_generation_is_persisted_and_rendered(
 
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
 	with TestClient(create_app(settings)) as client:
-		client.get("/")
-		body = poll_story(client, ">El zorro</h1>")
+		client.get("/api/story")
+		payload = poll_title(client, "El zorro")
 
-	assert 'hx-trigger="every 2s"' not in body
-	assert "corre." in body
+	assert payload["state"] == "ready"
 	database = Database(Path(settings.db_path))
 	try:
 		stored = database.latest_story()
@@ -146,8 +130,8 @@ def test_generated_story_is_glossed_before_saving(
 
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
 	with TestClient(create_app(settings)) as client:
-		client.get("/")
-		poll_story(client, ">T</h1>")
+		client.get("/api/story")
+		poll_title(client, "T")
 
 	database = Database(Path(settings.db_path))
 	try:
@@ -159,7 +143,9 @@ def test_generated_story_is_glossed_before_saving(
 	assert stored.sentences[0].glosses[-1].translation == "gloss:baz."
 
 
-def test_generation_error_renders_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_generation_error_reports_error_state(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 	settings = make_settings(tmp_path)
 
 	def failing_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
@@ -167,35 +153,10 @@ def test_generation_error_renders_retry(tmp_path: Path, monkeypatch: pytest.Monk
 
 	monkeypatch.setattr(chains, "generate_story", failing_generate)
 	with TestClient(create_app(settings)) as client:
-		client.get("/")
-		body = poll_story(client, ERROR_TEXT)
+		client.get("/api/story")
+		payload = poll_state(client, "error")
 
-	assert 'hx-post="/story/regenerate"' in body
-	assert "Try again" in body
-
-
-def test_regenerate_starts_a_new_generation(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = make_settings(tmp_path)
-	seed_story(settings, make_story("Viejo"))
-	calls: list[Settings] = []
-
-	def fake_generate(generation_settings: Settings, topic: str | None = None) -> StoryPayload:
-		calls.append(generation_settings)
-		return make_story("Nuevo")
-
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	with TestClient(create_app(settings)) as client:
-		initial = client.get("/")
-		assert "Viejo" in initial.text
-		response = client.post("/story/regenerate")
-		assert response.status_code == 200
-		assert GENERATING_TEXT in response.text
-		body = poll_story(client, ">Nuevo</h1>")
-
-	assert "Nuevo" in body
-	assert len(calls) == 1
+	assert payload["story"] is None
 
 
 def test_concurrent_regeneration_calls_generate_once(
@@ -215,63 +176,13 @@ def test_concurrent_regeneration_calls_generate_once(
 
 	monkeypatch.setattr(chains, "generate_story", slow_generate)
 	with TestClient(create_app(settings)) as client:
-		first = client.post("/story/regenerate")
-		assert GENERATING_TEXT in first.text
+		first = client.post("/api/story/regenerate", json={})
+		assert first.json()["state"] == "generating"
 		assert started.wait(timeout=5)
-		second = client.post("/story/regenerate")
-		assert GENERATING_TEXT in second.text
+		second = client.post("/api/story/regenerate", json={})
+		assert second.json()["state"] == "generating"
 		assert len(calls) == 1
 		release.set()
-		body = poll_story(client, ">Nuevo</h1>")
+		poll_title(client, "Nuevo")
 
-	assert "Nuevo" in body
 	assert len(calls) == 1
-
-
-def test_index_renders_topic_input(tmp_path: Path) -> None:
-	settings = make_settings(tmp_path)
-	seed_story(settings, make_story())
-
-	with TestClient(create_app(settings)) as client:
-		response = client.get("/")
-
-	assert 'name="topic"' in response.text
-	assert 'hx-post="/story/regenerate"' in response.text
-
-
-def test_regenerate_forwards_topic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	settings = make_settings(tmp_path)
-	seed_story(settings, make_story("Viejo"))
-	topics: list[str | None] = []
-
-	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
-		topics.append(topic)
-		return make_story("Nuevo")
-
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	with TestClient(create_app(settings)) as client:
-		response = client.post("/story/regenerate", data={"topic": "  a brave fox  "})
-		assert response.status_code == 200
-		poll_story(client, ">Nuevo</h1>")
-
-	assert topics == ["a brave fox"]
-
-
-def test_regenerate_empty_topic_uses_default(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = make_settings(tmp_path)
-	seed_story(settings, make_story("Viejo"))
-	topics: list[str | None] = []
-
-	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
-		topics.append(topic)
-		return make_story("Nuevo")
-
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	with TestClient(create_app(settings)) as client:
-		response = client.post("/story/regenerate", data={"topic": "   "})
-		assert response.status_code == 200
-		poll_story(client, ">Nuevo</h1>")
-
-	assert topics == [None]

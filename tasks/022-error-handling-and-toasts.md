@@ -1,4 +1,4 @@
-# Handle errors and show status
+# Handle errors and show status [DONE]
 
 ## Description
 

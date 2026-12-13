@@ -2,7 +2,7 @@
 
 ## Core Stack
 
-- **Web UI:** **FastAPI** + **Jinja2** + **HTMX** — server-rendered story pages, HTMX partials for the inspector, mouse and keyboard interaction in the browser. Sync routes run in FastAPI's threadpool so LLM work never blocks the event loop.
+- **Web UI:** **FastAPI** + **React** (Vite + TypeScript) — a JSON API under `/api` and a single-page React frontend built into `app/web/static/react/`, with mouse and keyboard interaction in the browser. Sync routes run in FastAPI's threadpool so LLM work never blocks the event loop.
 - **LLM orchestration:** **LangChain** with Pydantic structured output. `with_structured_output(...)` on the chat model for plain chains; `create_agent(response_format=...)` if an agent is used. Local-first: the chat model points at a local OpenAI-compatible server via `langchain-openai`, configured with `OPENAI_BASE_URL` and `OPENAI_API_KEY`.
 - **Storage:** **SQLite** for stories and glosses.
 
@@ -43,20 +43,20 @@ class StoryPayload(BaseModel):
 - The reader tokenizes `text` itself; it never assumes the LLM's tokenization matches its own.
 - On a miss (unmapped inflection, punctuation, homograph), the fallback runs a contextual lookup with the full sentence: `prompt | chat_model.with_structured_output(WordGloss)`.
 - Plain chains have no built-in retry for malformed structured output, so the fallback wraps the call in `try/except` with one retry, then reports failure in the UI instead of crashing.
-- Results are cached in SQLite keyed by `(target_lang, native_lang, normalized_token, hash(sentence_context))`; the cache is only used when glossing generated or uploaded stories.
-- In the web app, `/select` (a sync `def`, so FastAPI runs it in a threadpool) only reads the glosses stored with the story and returns the inspector partial; on a miss it still renders the word and sentence lookup links alongside an error message, and the request shows an HTMX loading state.
+- Results are cached in SQLite keyed by `(target_lang, native_lang, token, hash(sentence_context))`; the cache is only used when glossing generated or uploaded stories.
+- In the web app, `/api/select` (a sync `def`, so FastAPI runs it in a threadpool) only reads the glosses stored with the story and returns the gloss, lookup links, and error text as JSON; on a miss it still returns the word and sentence lookup links alongside an error message, and the React inspector shows a loading state while the request runs.
 - Prompt inputs use human-readable language names resolved with `langcodes` (`es` -> `Spanish`); config, SQLite, cache keys, and `StoryPayload` keep the raw language codes.
 
-### 2. Interactive Web Rendering (FastAPI + Jinja2 + HTMX)
+### 2. Interactive Web Rendering (FastAPI + React)
 
-- **Main pane:** the story is rendered server-side as word spans. Clicking a word selects it; no client-side framework is involved.
+- **Main pane:** the React app renders the story from `/api/story` as word spans. Clicking a word selects it.
 - **Cursor:** `left`/`right` arrows (also `n`/`p`) move word by word, wrapping at the ends; `Escape` clears the selection.
-- **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation`. Selecting a word posts to `/select` with HTMX, which swaps in the inspector partial.
+- **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation`. Selecting a word posts to `/api/select`, and the inspector renders the JSON response.
 - Word highlighting is driven by the selected word in the browser so the reader and inspector stay in sync.
-- **New story:** a topic input next to the button lets the learner describe the next story; the topic is posted to `/story/regenerate` and passed to `generate_story`, and an empty topic falls back to an everyday situation.
-- **Story picker:** a dropdown above the reader lists every saved story (title plus timestamp). Choosing one renders it, and a confirmed Remove button deletes the story on screen, then shows the newest remaining story or starts generating when none is left. The picker lives inside the swapped story partial, so it stays in sync after generation, upload, selection, and deletion. Word lookups carry the displayed story's id, so reading an older story still shows its own glosses.
-- **Theme:** the stylesheet follows the desktop color scheme with `prefers-color-scheme`: a light palette is the default and a dark palette overrides the same CSS custom properties; `color-scheme: light dark` keeps native controls in sync. No toggle or JavaScript.
-- **Translation practice:** below the story, a textarea takes the learner's translation of the whole story and a `Check` button posts it to `/translation/check` with HTMX. Clicking `Check` clears the previous feedback immediately. The route loads the displayed story (by id, or the latest) and asks the chat model for a verdict and a list of corrections (original, corrected, one-sentence explanation), rendered below the button. The panel lives inside the swapped story partial and is not persisted.
+- **New story:** a topic input next to the button lets the learner describe the next story; the topic is posted to `/api/story/regenerate` and passed to `generate_story`, and an empty topic falls back to an everyday situation.
+- **Story picker:** a dropdown above the reader lists every saved story (title plus timestamp) from the `stories` list in `/api/story`. Choosing one renders it, and a confirmed Remove button deletes the story on screen, then shows the newest remaining story or starts generating when none is left. The picker stays in sync after generation, upload, selection, and deletion. Word lookups carry the displayed story's id, so reading an older story still shows its own glosses.
+- **Theme:** the stylesheet follows the desktop color scheme with `prefers-color-scheme`: a light palette is the default and a dark palette overrides the same CSS custom properties; `color-scheme: light dark` keeps native controls in sync. No toggle or theme JavaScript.
+- **Translation practice:** below the story, a textarea takes the learner's translation of the whole story and a `Check` button posts it to `/api/translation/check`. Clicking `Check` clears the previous feedback immediately. The route loads the displayed story (by id, or the latest) and asks the chat model for a verdict and a list of corrections (original, corrected, one-sentence explanation), rendered below the button. The panel is not persisted.
 
 ### 3. Persistence (SQLite)
 
@@ -88,7 +88,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 
 `Database.put_gloss(target_lang, native_lang, token, context_hash, gloss)` upserts a `WordGloss` into the `glosses` table (`INSERT OR REPLACE`); `Database.get_gloss(...)` returns the cached `WordGloss | None` for the same key, so a fallback contextual lookup is not repeated for the same word in the same sentence context. The surface is reconstructed from the token and `pronunciation` is not persisted (there is no column for it).
 
-### 5. Configuration
+### 4. Configuration
 
 - `~/.config/tutor/config.toml`, overridable by `TUTOR_*` environment variables.
 - Keys: `target_lang`, `native_lang`, `direction`, `level`, `lookup_url`, `chat_model`, `base_url`, `db_path`.
@@ -100,9 +100,9 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - `chat_model` defaults to `gemma4`; `base_url` defaults to `OPENAI_BASE_URL`.
 - Secrets (only if a hosted model is ever configured) come from environment variables and are never stored in the config file.
 
-### 6. Error Handling
+### 5. Error Handling
 
-- LLM failure → toast + inspector shows the error; the app keeps running.
+- LLM failure → the story area shows an error with a retry button and the inspector shows lookup errors; the app keeps running.
 - SQLite errors are logged; a corrupt cache can be deleted and rebuilt.
 
 ---
@@ -113,7 +113,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - **Every feature ships tests:** a task is not complete until its test file passes. Tasks with manual verification still require the automated tests listed in their `Tests` section.
 - **Isolated and fast:** LLM calls are mocked or faked. The suite needs no network and no model server.
 - **Fixtures:** SQLite tests use a temporary database from pytest's `tmp_path`; configuration tests isolate `HOME` and `TUTOR_*` variables with `monkeypatch`.
-- **UI:** FastAPI routes and HTMX partials are exercised with `httpx`/`TestClient`.
+- **UI:** FastAPI routes and the JSON API are exercised with `httpx`/`TestClient`; the React components with Vitest and Testing Library.
 - **Required checks for every task:** `uv run pytest`, `ruff check .`, `ruff format --check .`, and `pyright .`.
 
 ## Module Layout
@@ -132,20 +132,12 @@ app/
     ├── app.py       # FastAPI app factory + tutor entry point
     ├── api.py       # JSON API (`/api/story`, `/api/select`, `/api/translation/check`, `/api/story/regenerate`, `/api/story/upload`, `/api/story/delete`)
     ├── service.py   # Story lookup and gloss matching for the web routes
-    ├── templates/
-    │   ├── base.html
-    │   ├── index.html
-    │   └── partials/
-    │       ├── inspector.html
-    │       ├── story_body.html
-    │       └── translation_feedback.html
     └── static/
-        ├── app.js
         ├── style.css
-        └── react/       # built Vite output (gitignored), served at /react
+        └── react/       # built Vite output (gitignored), served at /
 frontend/              # Vite + React + TypeScript source (built into app/web/static/react/)
 
-tests/               # mirrors app/; one test file per module
+tests/               # unit and web tests
 ├── conftest.py      # shared fixtures (temporary Database)
 ├── test_package.py
 ├── test_config.py
@@ -155,16 +147,21 @@ tests/               # mirrors app/; one test file per module
 ├── test_chains.py
 └── web/
     ├── conftest.py
+    ├── test_api_mutations.py
+    ├── test_api_read.py
     ├── test_app.py
     ├── test_gloss_lookup.py
+    ├── test_react_shell.py
     ├── test_selection.py
-    └── test_story_page.py
+    ├── test_story_flow.py
+    ├── test_story_page.py
+    └── test_story_upload.py
 ```
 
 ## Dependencies & Entry Point
 
-- `pyproject.toml` dependencies: `langchain`, `langchain-core`, `langchain-openai` (default provider), `pydantic`.
-- Web dependencies: `fastapi`, `uvicorn`, `jinja2` (templates), `python-multipart` (form fields), HTMX from the CDN in `base.html`.
+- `pyproject.toml` dependencies: `langchain`, `langchain-core`, `langchain-openai` (default provider), `pydantic`, `langcodes[data]`.
+- Web dependencies: `fastapi`, `uvicorn`, `python-multipart` (file uploads). The frontend is built with `pnpm` from `frontend/` (React, Vite, TypeScript).
 - Dev dependencies (`[dependency-groups].dev`): `pytest`, `pytest-asyncio`, `httpx` (FastAPI test client).
 - `[project.scripts]` → `tutor = "app.web.app:main"` (plus `python -m app` via `__main__.py`); `tutor-web = "app.web.app:main"` is an alias that launches the browser frontend with Uvicorn.
 - `requires-python = ">=3.15"` stays as configured.
@@ -173,5 +170,5 @@ tests/               # mirrors app/; one test file per module
 
 - [LangChain Structured Output Docs](https://docs.langchain.com/oss/python/langchain/structured-output)
 - [FastAPI](https://fastapi.tiangolo.com/)
-- [Jinja2](https://jinja.palletsprojects.com/)
-- [HTMX](https://htmx.org/)
+- [React](https://react.dev/)
+- [Vite](https://vite.dev/)

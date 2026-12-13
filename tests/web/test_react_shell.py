@@ -4,9 +4,19 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+RETIRED_ROUTES = [
+	("GET", "/story"),
+	("POST", "/story/regenerate"),
+	("POST", "/story/upload"),
+	("GET", "/story/select"),
+	("POST", "/story/delete"),
+	("POST", "/select"),
+	("POST", "/translation/check"),
+]
 
-def test_react_page_serves_built_shell(client: TestClient) -> None:
-	response = client.get("/react")
+
+def test_home_page_serves_built_shell(client: TestClient) -> None:
+	response = client.get("/")
 
 	assert response.status_code == 200
 	assert response.headers["content-type"].startswith("text/html")
@@ -20,20 +30,19 @@ def test_react_page_serves_built_shell(client: TestClient) -> None:
 	assert asset.text
 
 
-def test_home_page_still_serves_htmx(client: TestClient) -> None:
-	response = client.get("/")
+@pytest.mark.parametrize(("method", "path"), RETIRED_ROUTES)
+def test_retired_html_routes_return_404(client: TestClient, method: str, path: str) -> None:
+	response = client.request(method, path)
 
-	assert response.status_code == 200
-	assert "htmx.org" in response.text
-	assert "/static/app.js" in response.text
+	assert response.status_code == 404
 
 
-def test_react_page_returns_404_when_build_is_missing(
+def test_home_page_returns_404_when_build_is_missing(
 	client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 	monkeypatch.setattr("app.web.app.REACT_INDEX_FILE", tmp_path / "index.html")
 
-	response = client.get("/react")
+	response = client.get("/")
 
 	assert response.status_code == 404
 	assert response.json() == {"detail": "React frontend build not found"}

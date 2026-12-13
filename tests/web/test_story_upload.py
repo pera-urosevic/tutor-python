@@ -1,5 +1,6 @@
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,65 +9,32 @@ from app import chains
 from app.config import Settings
 from app.db import Database
 from app.schemas import SentencePayload, StoryPayload, WordGloss
-from app.text import tokenize
 from app.web.app import create_app
 from app.web.service import (
 	DEFAULT_UPLOAD_TITLE,
-	UPLOAD_ERROR_TEXT,
 	build_uploaded_story,
 	gloss_story,
 	split_sentences,
 )
 
 
-def make_story(title: str = "El zorro") -> StoryPayload:
-	return StoryPayload(
-		title=title,
-		target_lang="es",
-		native_lang="en",
-		sentences=[SentencePayload(text="El zorro corre.", glosses=[])],
-	)
-
-
 def make_settings(tmp_path: Path) -> Settings:
 	return Settings(db_path=str(tmp_path / "tutor.db"))
-
-
-def seed_story(settings: Settings, story: StoryPayload) -> None:
-	database = Database(Path(settings.db_path))
-	try:
-		database.save_story(story)
-	finally:
-		database.close()
-
-
-def latest_story(settings: Settings) -> StoryPayload | None:
-	database = Database(Path(settings.db_path))
-	try:
-		return database.latest_story()
-	finally:
-		database.close()
 
 
 def fake_gloss(_settings: Settings, _database: Database, _sentence: str, token: str) -> WordGloss:
 	return WordGloss(surface=token, lemma=token.lower(), translation=f"gloss:{token}", pos="noun")
 
 
-def upload(client: TestClient, filename: str, content: bytes):
-	return client.post(
-		"/story/upload",
-		files={"story_file": (filename, content, "text/plain")},
-	)
-
-
-def poll_story(client: TestClient, expected: str, timeout: float = 5.0) -> str:
+def poll_title(client: TestClient, title: str, timeout: float = 5.0) -> dict[str, Any]:
 	deadline = time.monotonic() + timeout
 	while time.monotonic() < deadline:
-		response = client.get("/story")
-		if expected in response.text:
-			return response.text
+		payload: dict[str, Any] = client.get("/api/story").json()
+		story = payload["story"]
+		if story is not None and story["title"] == title:
+			return payload
 		time.sleep(0.01)
-	raise AssertionError(f"{expected!r} did not appear in /story")
+	raise AssertionError(f"{title!r} did not appear in /api/story")
 
 
 def test_split_sentences_splits_on_sentence_punctuation() -> None:
@@ -140,7 +108,7 @@ def test_gloss_story_glosses_every_word_once_per_sentence(
 	]
 
 
-def test_gloss_story_relosses_only_unmatched_tokens(
+def test_gloss_story_reglosses_only_unmatched_tokens(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 	settings = make_settings(tmp_path)
@@ -178,76 +146,6 @@ def test_gloss_story_relosses_only_unmatched_tokens(
 	]
 
 
-def test_index_renders_upload_form(tmp_path: Path) -> None:
-	settings = make_settings(tmp_path)
-	seed_story(settings, make_story())
-
-	with TestClient(create_app(settings)) as client:
-		response = client.get("/")
-
-	assert response.status_code == 200
-	assert 'type="file"' in response.text
-	assert 'name="story_file"' in response.text
-	assert 'accept=".txt,text/plain"' in response.text
-	assert "Upload story" in response.text
-	assert 'hx-post="/story/upload"' in response.text
-	assert 'hx-target="#story"' in response.text
-	assert 'hx-swap="outerHTML"' in response.text
-
-
-def test_txt_upload_is_glossed_in_background_and_rendered(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = make_settings(tmp_path)
-	seed_story(settings, make_story("Viejo"))
-	monkeypatch.setattr(chains, "lookup_gloss", fake_gloss)
-
-	with TestClient(create_app(settings)) as client:
-		response = upload(client, "cuento.txt", b"Hola mundo. Adios amigo!")
-		assert response.status_code == 200
-		assert "Generating story..." in response.text
-		body = poll_story(client, ">cuento</h1>")
-
-	assert 'hx-trigger="every 2s"' not in body
-	assert ">Hola</span>" in body
-	assert ">mundo.</span>" in body
-	stored = latest_story(settings)
-	assert stored is not None
-	assert stored.title == "cuento"
-	assert [sentence.text for sentence in stored.sentences] == ["Hola mundo.", "Adios amigo!"]
-	for sentence in stored.sentences:
-		assert len(sentence.glosses) == len(tokenize(sentence.text))
-		assert all(gloss.translation.startswith("gloss:") for gloss in sentence.glosses)
-
-
-@pytest.mark.parametrize(
-	("filename", "content"),
-	[
-		("story.md", b"Hello there."),
-		("empty.txt", b""),
-		("blank.txt", b"   \n\t "),
-		("invalid.txt", b"\xff\xfe\xfa"),
-		("oversized.txt", b"a" * (10 * 1024 + 1)),
-	],
-)
-def test_invalid_upload_renders_error_and_keeps_current_story(
-	tmp_path: Path, filename: str, content: bytes
-) -> None:
-	settings = make_settings(tmp_path)
-	seed_story(settings, make_story("Viejo"))
-
-	with TestClient(create_app(settings)) as client:
-		response = upload(client, filename, content)
-
-	assert response.status_code == 200
-	assert UPLOAD_ERROR_TEXT in response.text
-	assert "Viejo" in response.text
-	assert 'id="story"' in response.text
-	stored = latest_story(settings)
-	assert stored is not None
-	assert stored.title == "Viejo"
-
-
 def test_selecting_word_in_uploaded_story_needs_no_lazy_lookup(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -262,11 +160,14 @@ def test_selecting_word_in_uploaded_story_needs_no_lazy_lookup(
 
 	monkeypatch.setattr(chains, "lookup_gloss", counting_gloss)
 	with TestClient(create_app(settings)) as client:
-		upload(client, "cuento.txt", b"Hola mundo.")
-		poll_story(client, ">cuento</h1>")
+		client.post(
+			"/api/story/upload",
+			files={"story_file": ("cuento.txt", b"Hola mundo.", "text/plain")},
+		)
+		poll_title(client, "cuento")
 		calls.clear()
-		response = client.post("/select", data={"sentence": "0", "token": "1"})
+		response = client.post("/api/select", json={"sentence": 0, "token": 1})
 
 	assert response.status_code == 200
-	assert "gloss:mundo." in response.text
+	assert response.json()["gloss"]["translation"] == "gloss:mundo."
 	assert calls == []

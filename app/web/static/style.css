@@ -264,21 +264,6 @@ body {
 	font-style: italic;
 }
 
-.inspector.htmx-request > * {
-	animation: inspector-hide 0s 50ms forwards;
-}
-
-.inspector.htmx-request::after {
-	content: "Looking up…";
-	position: absolute;
-	top: 1rem;
-	left: 1.25rem;
-	color: var(--muted);
-	font-style: italic;
-	visibility: hidden;
-	animation: inspector-show 0s 50ms forwards;
-}
-
 .inspector.loading > * {
 	animation: inspector-hide 0s 50ms forwards;
 }
@@ -387,18 +372,6 @@ a {
 
 .translation-feedback {
 	margin-top: 1rem;
-}
-
-.translation-feedback.htmx-request {
-	opacity: 0.6;
-}
-
-.translation-feedback.htmx-request::after {
-	content: "Checking…";
-	display: block;
-	margin-top: 0.5rem;
-	color: var(--muted);
-	font-style: italic;
 }
 
 .translation-feedback.loading {

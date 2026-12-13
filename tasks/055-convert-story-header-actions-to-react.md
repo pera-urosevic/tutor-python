@@ -2,7 +2,7 @@
 
 ## Description
 
-Add the masthead to `/react` with the tagline, language pair, "New story" topic form, "Upload story" file form, and the saved-story picker with its Remove button, calling the task 051 mutation endpoints and replacing page state with each response. While any request is in flight or a story is generating, every button on the page is disabled, porting task 049.
+Add the masthead to `/react` with the tagline, language pair, "New story" topic form, "Upload story" file form, and the saved-story picker with its Remove button, calling the task 051 mutation endpoints and replacing page state with each response. While any request is in flight or a story is generating, every button on the page is disabled.
 
 ## Files
 
@@ -18,7 +18,7 @@ Add the masthead to `/react` with the tagline, language pair, "New story" topic 
 - [x] Submit the upload form (`#story-file` input with `accept=".txt,text/plain"`) as multipart `FormData` to `/api/story/upload`, and render `upload_error` in the two placements `story_body.html` uses: standalone `.story-upload-error` alert when there is no story, inline `.upload-error` paragraph when there is one (check: mocked error state renders the alert in the right place with `role="alert"`)
 - [x] Render the story picker only when stories exist: options as `<title> · <created_at with T replaced by a space, first 16 chars>`, a disabled selected placeholder option when `selected_story_id` is null, change events fetching `GET /api/story?story_id=<id>` (check: changing the select requests that story and preselects it)
 - [x] Gate Remove behind `window.confirm("Remove this story?")`, disable it when no story is selected, and on confirmation post `{story_id}` to `/api/story/delete` and apply the returned state (check: cancelling the confirm sends nothing; confirming deletes and shows the newest remaining story or the generating state)
-- [x] Disable every button while any mutation is pending or the state is `generating`, restoring each button's own logic afterwards — notably Remove stays disabled with no selection — while leaving inputs, the picker select, and word spans enabled, per task 049 (check: buttons disable during a mocked pending upload and Remove remains disabled afterwards when nothing is selected)
+- [x] Disable every button while any mutation is pending or the state is `generating`, restoring each button's own logic afterwards — notably Remove stays disabled with no selection — while leaving inputs, the picker select, and word spans enabled (check: buttons disable during a mocked pending upload and Remove remains disabled afterwards when nothing is selected)
 
 ## Verification
 

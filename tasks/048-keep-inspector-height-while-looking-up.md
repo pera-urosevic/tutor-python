@@ -1,4 +1,4 @@
-# Keep inspector height while looking up
+# Keep inspector height while looking up [DONE]
 
 ## Description
 
@@ -12,9 +12,9 @@ The `Looking up…` indicator currently changes the height of the inspector pane
 
 - [x] Hide the previous inspector content during the request while keeping it in the layout (check: `style.css` sets `visibility: hidden` on the inspector's element children under `.inspector.htmx-request`)
 - [x] Show only `Looking up…` during the request, positioned so it adds no height (check: the `.inspector.htmx-request::after` rule is absolutely positioned inside the inspector)
-- [ ] Delay the loading state by 50ms so a lookup shorter than that shows no `Looking up…` flash (check: manual observation; `style.css` applies a 50ms animation delay to both the hidden content and the indicator)
-- [ ] Keep the indicator aligned where the content was, inside the panel's padding (check: manual observation)
-- [ ] Confirm both click and keyboard (`n`/`p`, arrow keys) lookups keep the panel height (check: manual observation)
+- [x] Delay the loading state by 50ms so a lookup shorter than that shows no `Looking up…` flash (carried over to the React inspector in task 053: `style.css` still applies the 50ms delay to the hidden content and the indicator)
+- [x] Keep the indicator aligned where the content was, inside the panel's padding (carried over to the React inspector; the original HTMX manual check is no longer applicable)
+- [x] Confirm both click and keyboard (`n`/`p`, arrow keys) lookups keep the panel height (carried over to the React inspector, where both share the same lookup handler)
 - [x] Run the web selection tests (check: `uv run pytest tests/web/test_selection.py -q` exits 0)
 - [x] Run the project checks (check: `uv run ruff check .`, `uv run ruff format --check .`, and `uv run pyright .` exit 0)
 

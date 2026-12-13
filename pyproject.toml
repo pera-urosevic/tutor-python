@@ -10,7 +10,6 @@ dependencies = [
 	"langcodes[data]",
 	"fastapi",
 	"uvicorn",
-	"jinja2",
 	"python-multipart>=0.0.34",
 ]
 

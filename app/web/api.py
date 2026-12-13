@@ -46,15 +46,6 @@ def selected_story_id(story: StoryPayload | None, stories: list[StorySummary]) -
 	return stories[0].id
 
 
-def story_sentences(story: StoryPayload | None) -> list[dict[str, object]]:
-	if story is None:
-		return []
-	return [
-		{"index": sentence_index, "tokens": tokenize(sentence.text)}
-		for sentence_index, sentence in enumerate(story.sentences)
-	]
-
-
 def story_state(generator: StoryGenerator, story: StoryPayload | None) -> StoryState:
 	if generator.status == "running":
 		return "generating"
@@ -82,14 +73,6 @@ def read_uploaded_text(upload: UploadFile) -> str | None:
 	if not text.strip():
 		return None
 	return text
-
-
-_latest_story = latest_story
-_story_summaries = story_summaries
-_selected_story_id = selected_story_id
-_sentences = story_sentences
-_story_state = story_state
-_read_uploaded_text = read_uploaded_text
 
 
 class StorySummaryResponse(BaseModel):

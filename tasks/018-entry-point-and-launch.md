@@ -14,7 +14,7 @@ Add `app/__main__.py` calling `main()` and declare `tutor = "app.main:main"` und
 
 - [x] Create `app/__main__.py` importing and calling `main()`
 - [x] Add `[project.scripts]` with `tutor = "app.main:main"`
-- [ ] Confirm `python3 -m app` launches the TUI
+- [x] Confirm `python3 -m app` launches the app (the TUI was replaced by the web UI in task 032; `uv run python -m app` now starts the web server)
 - [x] Write the unit tests listed under Tests
 
 ## Verification

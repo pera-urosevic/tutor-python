@@ -1,4 +1,4 @@
-# Cut over root route to React and remove HTMX frontend
+# Cut over root route to React and remove HTMX frontend [DONE]
 
 ## Description
 
@@ -33,12 +33,12 @@ Make the React build the only web UI: `GET /` serves the built `index.html`, and
 
 ## Checklist
 
-- [ ] Serve the built React `index.html` at `GET /` in `app/web/app.py` and delete the HTML routes (`/story`, `/story/regenerate`, `/story/upload`, `/story/select`, `/story/delete`, `/select`, `/translation/check`) and the `Jinja2Templates` setup (check: `GET /` returns the shell with `id="root"`, and the old paths return 404)
-- [ ] Delete every file under `app/web/templates/` and `app/web/static/app.js`, and replace the `.htmx-request` selectors in `style.css` with only the `.loading` equivalents added in tasks 053 and 056 (check: `grep -rnE 'htmx|hx-' app frontend/src tests/web` finds nothing)
-- [ ] Remove `jinja2` from `pyproject.toml` dependencies and refresh `uv.lock` with `uv lock` (check: `pyproject.toml` no longer lists `jinja2`; `python-multipart` stays for the upload endpoint)
-- [ ] Rewrite the web tests that assert HTML partials or `hx-` attributes to assert the React shell, 404s on retired routes, and API behavior already covered in `test_api_read.py`/`test_api_mutations.py`, deleting redundant cases (check: `uv run pytest tests/web -q` exits 0 with no test referencing templates or htmx)
-- [ ] Update `README.md` and the stack/module-layout sections of `PLAN.md` to describe the React frontend and `/api` endpoints instead of Jinja2/HTMX (check: neither file mentions HTMX or Jinja2 as the current UI)
-- [ ] Rebuild the frontend locally so the shell matches the source (the build output in `app/web/static/react/` is gitignored and not committed; check: `pnpm -C frontend run build` produces the `index.html` and assets that `/` serves)
+- [x] Serve the built React `index.html` at `GET /` in `app/web/app.py` and delete the HTML routes (`/story`, `/story/regenerate`, `/story/upload`, `/story/select`, `/story/delete`, `/select`, `/translation/check`) and the `Jinja2Templates` setup (check: `GET /` returns the shell with `id="root"`, and the old paths return 404)
+- [x] Delete every file under `app/web/templates/` and `app/web/static/app.js`, and replace the `.htmx-request` selectors in `style.css` with only the `.loading` equivalents added in tasks 053 and 056 (check: `grep -rnE 'htmx|hx-' app frontend/src tests/web` finds nothing)
+- [x] Remove `jinja2` from `pyproject.toml` dependencies and refresh `uv.lock` with `uv lock` (check: `pyproject.toml` no longer lists `jinja2`; `python-multipart` stays for the upload endpoint)
+- [x] Rewrite the web tests that assert HTML partials or `hx-` attributes to assert the React shell, 404s on retired routes, and API behavior already covered in `test_api_read.py`/`test_api_mutations.py`, deleting redundant cases (check: `uv run pytest tests/web -q` exits 0 with no test referencing templates or htmx)
+- [x] Update `README.md` and the stack/module-layout sections of `PLAN.md` to describe the React frontend and `/api` endpoints instead of Jinja2/HTMX (check: neither file mentions HTMX or Jinja2 as the current UI)
+- [x] Rebuild the frontend locally so the shell matches the source (the build output in `app/web/static/react/` is gitignored and not committed; check: `pnpm -C frontend run build` produces the `index.html` and assets that `/` serves)
 
 ## Verification
 
@@ -52,4 +52,12 @@ Make the React build the only web UI: `GET /` serves the built `index.html`, and
 - Do not change `app/web/service.py`, `app/web/api.py` behavior, `app/db.py`, `app/schemas.py`, `app/chains.py`, or `app/config.py`; this task only retires the HTML presentation layer.
 - The old-URL 404s are intentional: nothing outside tests links to the partial routes, and no redirects are needed for this local single-user app.
 - Keep tab indentation and double quotes in Python; run the full required checks listed in `AGENTS.md` before finishing.
+- Applied: `app/web/app.py` now serves `app/web/static/react/index.html` at `/` (JSON 404 when the build is missing) and the `/react` alias was removed; all HTML routes and the `Jinja2Templates` setup are deleted.
+- Applied: deleted `app/web/templates/` and `app/web/static/app.js`; removed the `.htmx-request` blocks from `style.css`, keeping the `.loading` equivalents. `grep -rnE 'htmx|hx-' app frontend/src tests/web` finds nothing.
+- Applied: removed `jinja2` from `pyproject.toml`; `uv lock` resolved 62 packages and dropped `jinja2`/`markupsafe`. `python-multipart>=0.0.34` stays for the upload endpoint.
+- Applied: rewrote the web tests around the React shell, retired-route 404s, and the JSON API; deleted the fully redundant `tests/web/test_story_picker.py` and `tests/web/test_translation_check.py`. `uv run pytest tests/web -q` → 75 passed.
+- Applied: updated `README.md` and `PLAN.md` to describe the React frontend and `/api` endpoints; no HTMX/Jinja2 mentions remain.
+- Applied: rebuilt the frontend with `npm run build` in `frontend/` (the installed `pnpm` binary is broken in this environment: `MODULE_NOT_FOUND` for `pnpm.mjs`, so npm ran the same `tsc --noEmit && vite build` script). Output: `app/web/static/react/index.html` + `assets/index-CGmXXUyi.js`.
+- Checks: `npm test` → 31 passed; `npm run typecheck` → exit 0; `uv run pytest -q` → 142 passed; `uv run ruff check .` → passed; `uv run ruff format --check .` → 90 files formatted; `uv run pyright .` → 0 errors, 0 warnings.
+- Manual walkthrough confirmed by the user; task marked done.
 - Final task in the HTMX-to-React series (050-057); depends on tasks 050-056 all being complete, with the frontend rebuilt locally into `app/web/static/react/` (gitignored, not committed).

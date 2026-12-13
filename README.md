@@ -2,7 +2,7 @@
 
 ![README-logo.png](README-logo.png)
 
-A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/), [Jinja2](https://jinja.palletsprojects.com/), and [HTMX](https://htmx.org/). It generates short stories in your target language, lets you read them word by word, glosses every word when the story is generated or uploaded, and gives feedback on your translation.
+A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/) and a [React](https://react.dev/) frontend (Vite + TypeScript). It generates short stories in your target language, lets you read them word by word, glosses every word when the story is generated or uploaded, and gives feedback on your translation.
 
 - Stories are generated with LangChain using an OpenAI-compatible chat model.
 - Stories and glosses are persisted in SQLite.
@@ -34,7 +34,7 @@ A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/), 
 
 - Python >= 3.15
 - [uv](https://docs.astral.sh/uv/)
-- Node 20+ (only to build the React preview at `/react`)
+- Node 20.19+ or 22.12+ and [pnpm](https://pnpm.io/) (only to build the React frontend)
 - An OpenAI-compatible chat model endpoint for story generation, glossing, and translation feedback
 
 ## Setup
@@ -45,7 +45,7 @@ Install dependencies and sync the environment:
 uv sync
 ```
 
-Build the React preview at `/react` (the output in `app/web/static/react/` is gitignored, so this step is required on a fresh clone):
+Build the React frontend (the output in `app/web/static/react/` is gitignored, so this step is required on a fresh clone):
 
 ```bash
 pnpm -C frontend install
