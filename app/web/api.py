@@ -1,0 +1,248 @@
+from pathlib import Path
+from typing import Literal
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from app.config import Settings
+from app.db import Database, StorySummary
+from app.schemas import StoryPayload, TranslationFeedback, WordGloss
+from app.text import tokenize
+from app.web.service import (
+	IDLE_TEXT,
+	LOOKUP_ERROR_TEXT,
+	TRANSLATION_EMPTY_TEXT,
+	TRANSLATION_ERROR_TEXT,
+	StoryGenerator,
+	check_story_translation,
+	find_gloss,
+)
+
+StoryState = Literal["ready", "generating", "error"]
+
+
+def latest_story(settings: Settings) -> StoryPayload | None:
+	database = Database(Path(settings.db_path))
+	try:
+		return database.latest_story()
+	finally:
+		database.close()
+
+
+def story_summaries(settings: Settings) -> list[StorySummary]:
+	database = Database(Path(settings.db_path))
+	try:
+		return database.list_stories()
+	finally:
+		database.close()
+
+
+def selected_story_id(story: StoryPayload | None, stories: list[StorySummary]) -> int | None:
+	if story is None or not stories:
+		return None
+	return stories[0].id
+
+
+def story_sentences(story: StoryPayload | None) -> list[dict[str, object]]:
+	if story is None:
+		return []
+	return [
+		{"index": sentence_index, "tokens": tokenize(sentence.text)}
+		for sentence_index, sentence in enumerate(story.sentences)
+	]
+
+
+def story_state(generator: StoryGenerator, story: StoryPayload | None) -> StoryState:
+	if generator.status == "running":
+		return "generating"
+	if generator.status == "error":
+		return "error"
+	if story is not None:
+		return "ready"
+	return "generating"
+
+
+_latest_story = latest_story
+_story_summaries = story_summaries
+_selected_story_id = selected_story_id
+_sentences = story_sentences
+_story_state = story_state
+
+
+class StorySummaryResponse(BaseModel):
+	id: int
+	title: str
+	created_at: str
+
+
+class SentenceResponse(BaseModel):
+	index: int
+	text: str
+	tokens: list[str]
+
+
+class StoryResponse(BaseModel):
+	id: int
+	title: str
+	target_lang: str
+	native_lang: str
+	sentences: list[SentenceResponse]
+
+
+class StoryStateResponse(BaseModel):
+	state: StoryState
+	direction: str
+	target_lang: str
+	native_lang: str
+	selected_story_id: int | None
+	stories: list[StorySummaryResponse]
+	story: StoryResponse | None
+	upload_error: str | None = None
+
+
+class SelectRequest(BaseModel):
+	sentence: int
+	token: int
+	story_id: int | None = None
+
+
+class SelectResponse(BaseModel):
+	idle_text: str
+	gloss: WordGloss | None
+	error: str | None
+	word_text: str
+	sentence_text: str
+	lookup_link: str | None
+	sentence_lookup_link: str | None
+	direction: str
+
+
+class TranslationCheckRequest(BaseModel):
+	translation: str = ""
+	story_id: int | None = None
+
+
+class TranslationCheckResponse(BaseModel):
+	feedback: TranslationFeedback | None = None
+	error: str | None = None
+
+
+def build_story_state(
+	settings: Settings,
+	generator: StoryGenerator,
+	story: StoryPayload | None,
+	stories: list[StorySummary],
+	selected_story_id: int | None,
+	*,
+	state: StoryState | None = None,
+	upload_error: str | None = None,
+) -> StoryStateResponse:
+	story_response: StoryResponse | None = None
+	if story is not None and selected_story_id is not None:
+		story_response = StoryResponse(
+			id=selected_story_id,
+			title=story.title,
+			target_lang=story.target_lang,
+			native_lang=story.native_lang,
+			sentences=[
+				SentenceResponse(index=index, text=sentence.text, tokens=tokenize(sentence.text))
+				for index, sentence in enumerate(story.sentences)
+			],
+		)
+	return StoryStateResponse(
+		state=state if state is not None else story_state(generator, story),
+		direction=settings.direction,
+		target_lang=settings.target_lang,
+		native_lang=settings.native_lang,
+		selected_story_id=selected_story_id,
+		stories=[
+			StorySummaryResponse(id=summary.id, title=summary.title, created_at=summary.created_at)
+			for summary in stories
+		],
+		story=story_response,
+		upload_error=upload_error,
+	)
+
+
+def _story_or_404(settings: Settings, story_id: int | None) -> StoryPayload:
+	if story_id is None:
+		story = latest_story(settings)
+	else:
+		database = Database(Path(settings.db_path))
+		try:
+			story = database.get_story(story_id)
+		finally:
+			database.close()
+	if story is None:
+		raise HTTPException(status_code=404, detail="Story not found")
+	return story
+
+
+def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRouter:
+	router = APIRouter(prefix="/api")
+
+	@router.get("/story", response_model=StoryStateResponse)
+	def get_story(story_id: int | None = None) -> StoryStateResponse:
+		stories: list[StorySummary]
+		if story_id is None:
+			story = latest_story(settings)
+			if story is None and generator.status != "error":
+				generator.start()
+			stories = story_summaries(settings)
+			resolved_story_id = selected_story_id(story, stories)
+		else:
+			database = Database(Path(settings.db_path))
+			try:
+				story = database.get_story(story_id)
+				stories = database.list_stories()
+			finally:
+				database.close()
+			if story is None:
+				raise HTTPException(status_code=404, detail="Story not found")
+			resolved_story_id = story_id
+		return build_story_state(settings, generator, story, stories, resolved_story_id)
+
+	@router.post("/select", response_model=SelectResponse)
+	def select_word(request: SelectRequest) -> SelectResponse:
+		story = _story_or_404(settings, request.story_id)
+		if not 0 <= request.sentence < len(story.sentences):
+			raise HTTPException(status_code=404, detail="Sentence not found")
+		selected_sentence = story.sentences[request.sentence]
+		tokens = tokenize(selected_sentence.text)
+		if not 0 <= request.token < len(tokens):
+			raise HTTPException(status_code=404, detail="Word not found")
+		surface = tokens[request.token]
+		lookup_link = (
+			settings.lookup_url.replace("{word}", quote(surface)) if settings.lookup_url else None
+		)
+		sentence_lookup_link = (
+			settings.lookup_url.replace("{word}", quote(selected_sentence.text))
+			if settings.lookup_url
+			else None
+		)
+		gloss = find_gloss(selected_sentence, surface)
+		error = LOOKUP_ERROR_TEXT if gloss is None else None
+		return SelectResponse(
+			idle_text=IDLE_TEXT,
+			gloss=gloss,
+			error=error,
+			word_text=surface,
+			sentence_text=selected_sentence.text,
+			lookup_link=lookup_link,
+			sentence_lookup_link=sentence_lookup_link,
+			direction=settings.direction,
+		)
+
+	@router.post("/translation/check", response_model=TranslationCheckResponse)
+	def check_translation(request: TranslationCheckRequest) -> TranslationCheckResponse:
+		story = _story_or_404(settings, request.story_id)
+		text = request.translation.strip()
+		if not text:
+			return TranslationCheckResponse(error=TRANSLATION_EMPTY_TEXT)
+		feedback = check_story_translation(settings, story, text)
+		if feedback is None:
+			return TranslationCheckResponse(error=TRANSLATION_ERROR_TEXT)
+		return TranslationCheckResponse(feedback=feedback)
+
+	return router

@@ -12,6 +12,14 @@ from app.config import Settings, load_config
 from app.db import Database, StorySummary
 from app.schemas import StoryPayload
 from app.text import tokenize
+from app.web.api import (
+	create_api_router,
+	latest_story,
+	selected_story_id,
+	story_sentences,
+	story_state,
+	story_summaries,
+)
 from app.web.service import (
 	IDLE_TEXT,
 	LOOKUP_ERROR_TEXT,
@@ -24,51 +32,16 @@ from app.web.service import (
 	find_gloss,
 )
 
+_latest_story = latest_story
+_story_summaries = story_summaries
+_selected_story_id = selected_story_id
+_sentences = story_sentences
+_story_state = story_state
+
 APP_TITLE = "Tutor"
 PACKAGE_DIR = Path(__file__).parent
 TEMPLATES_DIR = PACKAGE_DIR / "templates"
 STATIC_DIR = PACKAGE_DIR / "static"
-
-
-def _latest_story(settings: Settings) -> StoryPayload | None:
-	database = Database(Path(settings.db_path))
-	try:
-		return database.latest_story()
-	finally:
-		database.close()
-
-
-def _story_summaries(settings: Settings) -> list[StorySummary]:
-	database = Database(Path(settings.db_path))
-	try:
-		return database.list_stories()
-	finally:
-		database.close()
-
-
-def _selected_story_id(story: StoryPayload | None, stories: list[StorySummary]) -> int | None:
-	if story is None or not stories:
-		return None
-	return stories[0].id
-
-
-def _sentences(story: StoryPayload | None) -> list[dict[str, object]]:
-	if story is None:
-		return []
-	return [
-		{"index": sentence_index, "tokens": tokenize(sentence.text)}
-		for sentence_index, sentence in enumerate(story.sentences)
-	]
-
-
-def _story_state(generator: StoryGenerator, story: StoryPayload | None) -> str:
-	if generator.status == "running":
-		return "generating"
-	if generator.status == "error":
-		return "error"
-	if story is not None:
-		return "ready"
-	return "generating"
 
 
 def _story_context(
@@ -81,7 +54,7 @@ def _story_context(
 ) -> dict[str, object]:
 	return {
 		"story": story,
-		"sentences": _sentences(story),
+		"sentences": story_sentences(story),
 		"idle_text": IDLE_TEXT,
 		"state": state,
 		"direction": direction,
@@ -110,38 +83,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 	application = FastAPI(title=APP_TITLE)
 	application.state.settings = resolved_settings
 	application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+	application.include_router(create_api_router(resolved_settings, generator))
 	templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 	@application.get("/", response_class=HTMLResponse)
 	def index(request: Request) -> Response:
-		story = _latest_story(resolved_settings)
+		story = latest_story(resolved_settings)
 		if story is None and generator.status != "error":
 			generator.start()
-		stories = _story_summaries(resolved_settings)
+		stories = story_summaries(resolved_settings)
 		context = {
 			"title": APP_TITLE,
 			**_story_context(
 				story,
-				_story_state(generator, story),
+				story_state(generator, story),
 				resolved_settings.direction,
 				stories,
-				_selected_story_id(story, stories),
+				selected_story_id(story, stories),
 			),
 		}
 		return templates.TemplateResponse(request, "index.html", context)
 
 	@application.get("/story", response_class=HTMLResponse)
 	def story(request: Request) -> Response:
-		story = _latest_story(resolved_settings)
+		story = latest_story(resolved_settings)
 		if story is None and generator.status in ("idle", "ready"):
 			generator.start()
-		stories = _story_summaries(resolved_settings)
+		stories = story_summaries(resolved_settings)
 		context = _story_context(
 			story,
-			_story_state(generator, story),
+			story_state(generator, story),
 			resolved_settings.direction,
 			stories,
-			_selected_story_id(story, stories),
+			selected_story_id(story, stories),
 			picker_oob=True,
 		)
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
@@ -149,7 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 	@application.post("/story/regenerate", response_class=HTMLResponse)
 	def regenerate(request: Request, topic: str = Form("")) -> Response:
 		generator.start(topic.strip() or None)
-		stories = _story_summaries(resolved_settings)
+		stories = story_summaries(resolved_settings)
 		context = _story_context(
 			None, "generating", resolved_settings.direction, stories, None, picker_oob=True
 		)
@@ -157,17 +131,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 	@application.post("/story/upload", response_class=HTMLResponse)
 	def upload_story(request: Request, story_file: Annotated[UploadFile, File()]) -> Response:
-		story = _latest_story(resolved_settings)
-		stories = _story_summaries(resolved_settings)
+		story = latest_story(resolved_settings)
+		stories = story_summaries(resolved_settings)
 		text = _read_uploaded_text(story_file)
 		if text is None:
-			state = "ready" if story is not None else _story_state(generator, story)
+			state = "ready" if story is not None else story_state(generator, story)
 			context = _story_context(
 				story,
 				state,
 				resolved_settings.direction,
 				stories,
-				_selected_story_id(story, stories),
+				selected_story_id(story, stories),
 				picker_oob=True,
 			)
 			context["upload_error"] = UPLOAD_ERROR_TEXT
@@ -207,10 +181,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 			generator.start()
 		context = _story_context(
 			story,
-			_story_state(generator, story),
+			story_state(generator, story),
 			resolved_settings.direction,
 			stories,
-			_selected_story_id(story, stories),
+			selected_story_id(story, stories),
 			picker_oob=True,
 		)
 		return templates.TemplateResponse(request, "partials/story_body.html", context)
@@ -223,7 +197,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 		story_id: int | None = Form(None),
 	) -> Response:
 		if story_id is None:
-			story = _latest_story(resolved_settings)
+			story = latest_story(resolved_settings)
 		else:
 			database = Database(Path(resolved_settings.db_path))
 			try:
@@ -276,7 +250,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 		story_id: int | None = Form(None),
 	) -> Response:
 		if story_id is None:
-			story = _latest_story(resolved_settings)
+			story = latest_story(resolved_settings)
 		else:
 			database = Database(Path(resolved_settings.db_path))
 			try:
