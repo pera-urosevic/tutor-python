@@ -4,11 +4,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings
-from app.db import Database
-from app.schemas import SentencePayload, StoryPayload, WordGloss
-from app.web.app import create_app
-from app.web.service import find_gloss
+from backend.config import Settings
+from backend.db import Database
+from backend.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.web.app import create_app
+from backend.web.service import find_gloss
 
 
 def make_story() -> StoryPayload:

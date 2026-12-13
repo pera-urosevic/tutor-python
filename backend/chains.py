@@ -5,9 +5,9 @@ from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
 
-from app.config import Settings
-from app.db import Database
-from app.schemas import StoryPayload, TranslationFeedback, WordGloss
+from backend.config import Settings
+from backend.db import Database
+from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
 
 STORY_PROMPT = ChatPromptTemplate.from_messages(
 	[

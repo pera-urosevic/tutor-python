@@ -45,7 +45,7 @@ Install dependencies and sync the environment:
 uv sync
 ```
 
-Build the React frontend (the output in `app/web/static/react/` is gitignored, so this step is required on a fresh clone):
+Build the React frontend (the output in `backend/web/static/react/` is gitignored, so this step is required on a fresh clone):
 
 ```bash
 pnpm -C frontend install
@@ -61,7 +61,7 @@ uv run tutor
 Then open <http://127.0.0.1:33733> in your browser. The equivalent module form is:
 
 ```bash
-uv run python -m app
+uv run python -m backend
 ```
 
 `uv run tutor-web` is an alias for the same entry point.

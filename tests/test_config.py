@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config import Settings, load_config
+from backend.config import Settings, load_config
 
 
 @pytest.fixture(autouse=True)

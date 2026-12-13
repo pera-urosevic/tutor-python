@@ -5,4 +5,4 @@ __pycache__
 *.so
 *~.*
 frontend/node_modules/
-app/web/static/react/
+backend/web/static/react/

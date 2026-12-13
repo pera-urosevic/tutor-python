@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from app.db import Database
+from backend.db import Database
 
 
 @pytest.fixture

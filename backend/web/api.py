@@ -5,11 +5,11 @@ from urllib.parse import quote
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from app.config import Settings
-from app.db import Database, StorySummary
-from app.schemas import StoryPayload, TranslationFeedback, WordGloss
-from app.text import tokenize
-from app.web.service import (
+from backend.config import Settings
+from backend.db import Database, StorySummary
+from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
+from backend.text import tokenize
+from backend.web.service import (
 	IDLE_TEXT,
 	LOOKUP_ERROR_TEXT,
 	TRANSLATION_EMPTY_TEXT,

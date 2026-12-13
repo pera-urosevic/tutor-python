@@ -6,12 +6,12 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app import chains
-from app.config import Settings
-from app.db import Database
-from app.schemas import SentencePayload, StoryPayload, WordGloss
-from app.web.app import create_app
-from app.web.service import UPLOAD_ERROR_TEXT
+from backend import chains
+from backend.config import Settings
+from backend.db import Database
+from backend.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.web.app import create_app
+from backend.web.service import UPLOAD_ERROR_TEXT
 
 
 def make_story(title: str = "El zorro") -> StoryPayload:

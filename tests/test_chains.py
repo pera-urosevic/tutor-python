@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 import pytest
 from langchain_core.runnables import RunnableLambda
 
-from app import chains
-from app.config import Settings
-from app.db import Database
-from app.schemas import (
+from backend import chains
+from backend.config import Settings
+from backend.db import Database
+from backend.schemas import (
 	SentencePayload,
 	StoryPayload,
 	TranslationCorrection,

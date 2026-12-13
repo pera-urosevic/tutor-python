@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.schemas import SentencePayload, StoryPayload, WordGloss
 
 
 def _gloss(**overrides: object) -> WordGloss:

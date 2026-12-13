@@ -1,5 +1,5 @@
-import app
+import backend
 
 
-def test_app_package_imports() -> None:
-	assert app.__name__ == "app"
+def test_backend_package_imports() -> None:
+	assert backend.__name__ == "backend"

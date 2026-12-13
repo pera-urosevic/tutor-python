@@ -40,7 +40,7 @@ def test_retired_html_routes_return_404(client: TestClient, method: str, path: s
 def test_home_page_returns_404_when_build_is_missing(
 	client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-	monkeypatch.setattr("app.web.app.REACT_INDEX_FILE", tmp_path / "index.html")
+	monkeypatch.setattr("backend.web.app.REACT_INDEX_FILE", tmp_path / "index.html")
 
 	response = client.get("/")
 

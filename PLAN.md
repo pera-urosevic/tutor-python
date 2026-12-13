@@ -2,7 +2,7 @@
 
 ## Core Stack
 
-- **Web UI:** **FastAPI** + **React** (Vite + TypeScript) — a JSON API under `/api` and a single-page React frontend built into `app/web/static/react/`, with mouse and keyboard interaction in the browser. Sync routes run in FastAPI's threadpool so LLM work never blocks the event loop.
+- **Web UI:** **FastAPI** + **React** (Vite + TypeScript) — a JSON API under `/api` and a single-page React frontend built into `backend/web/static/react/`, with mouse and keyboard interaction in the browser. Sync routes run in FastAPI's threadpool so LLM work never blocks the event loop.
 - **LLM orchestration:** **LangChain** with Pydantic structured output. `with_structured_output(...)` on the chat model for plain chains; `create_agent(response_format=...)` if an agent is used. Local-first: the chat model points at a local OpenAI-compatible server via `langchain-openai`, configured with `OPENAI_BASE_URL` and `OPENAI_API_KEY`.
 - **Storage:** **SQLite** for stories and glosses.
 
@@ -38,7 +38,7 @@ class StoryPayload(BaseModel):
 	sentences: list[SentencePayload]
 ```
 
-- `build_chat_model(settings)` in `app/chains.py` builds the chat model with `init_chat_model(settings.chat_model, model_provider="openai", base_url=settings.base_url)`. Construction makes no server request; the OpenAI-compatible provider keeps the app local-first while `chat_model` names only the server-side model (e.g. `gemma4`).
+- `build_chat_model(settings)` in `backend/chains.py` builds the chat model with `init_chat_model(settings.chat_model, model_provider="openai", base_url=settings.base_url)`. Construction makes no server request; the OpenAI-compatible provider keeps the app local-first while `chat_model` names only the server-side model (e.g. `gemma4`).
 - Glosses are matched per sentence by normalized surface form (`WordGloss.normalized_surface`: `lower()`, surrounding punctuation stripped with `string.punctuation`), not through a global `dict[str, WordGloss]`: the same surface may carry different meanings in different sentences, and punctuation-attached tokens must still match. When the model splits an attached prefix into its own gloss (`pre` + `fix` for `prefix`), `resolve_gloss` merges adjacent glosses whose concatenated normalized surfaces equal the token, and any token still unmatched is re-glossed with the contextual lookup before the story is saved.
 - The reader tokenizes `text` itself; it never assumes the LLM's tokenization matches its own.
 - On a miss (unmapped inflection, punctuation, homograph), the fallback runs a contextual lookup with the full sentence: `prompt | chat_model.with_structured_output(WordGloss)`.
@@ -119,9 +119,9 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 ## Module Layout
 
 ```text
-app/
+backend/
 ├── __init__.py
-├── __main__.py      # python -m app
+├── __main__.py      # python -m backend
 ├── config.py        # TOML + env configuration
 ├── chains.py        # LangChain story generator & fallback word translator
 ├── schemas.py       # Pydantic models for structured LLM output
@@ -135,7 +135,7 @@ app/
     └── static/
         ├── style.css
         └── react/       # built Vite output (gitignored), served at /
-frontend/              # Vite + React + TypeScript source (built into app/web/static/react/)
+frontend/              # Vite + React + TypeScript source (built into backend/web/static/react/)
 
 tests/               # unit and web tests
 ├── conftest.py      # shared fixtures (temporary Database)
@@ -163,7 +163,7 @@ tests/               # unit and web tests
 - `pyproject.toml` dependencies: `langchain`, `langchain-core`, `langchain-openai` (default provider), `pydantic`, `langcodes[data]`.
 - Web dependencies: `fastapi`, `uvicorn`, `python-multipart` (file uploads). The frontend is built with `pnpm` from `frontend/` (React, Vite, TypeScript).
 - Dev dependencies (`[dependency-groups].dev`): `pytest`, `pytest-asyncio`, `httpx` (FastAPI test client).
-- `[project.scripts]` → `tutor = "app.web.app:main"` (plus `python -m app` via `__main__.py`); `tutor-web = "app.web.app:main"` is an alias that launches the browser frontend with Uvicorn.
+- `[project.scripts]` → `tutor = "backend.web.app:main"` (plus `python -m backend` via `__main__.py`); `tutor-web = "backend.web.app:main"` is an alias that launches the browser frontend with Uvicorn.
 - `requires-python = ">=3.15"` stays as configured.
 
 ## Relevant Links

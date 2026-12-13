@@ -2,10 +2,10 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.config import Settings
-from app.db import Database
-from app.schemas import SentencePayload, StoryPayload
-from app.web.app import create_app
+from backend.config import Settings
+from backend.db import Database
+from backend.schemas import SentencePayload, StoryPayload
+from backend.web.app import create_app
 
 
 def make_story() -> StoryPayload:

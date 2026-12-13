@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.schemas import StoryPayload, WordGloss
+from backend.schemas import StoryPayload, WordGloss
 
 logger = logging.getLogger(__name__)
 

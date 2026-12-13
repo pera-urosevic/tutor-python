@@ -4,11 +4,11 @@ import threading
 from pathlib import Path
 from typing import Literal
 
-from app import chains
-from app.config import Settings
-from app.db import Database
-from app.schemas import SentencePayload, StoryPayload, TranslationFeedback, WordGloss
-from app.text import normalize, tokenize
+from backend import chains
+from backend.config import Settings
+from backend.db import Database
+from backend.schemas import SentencePayload, StoryPayload, TranslationFeedback, WordGloss
+from backend.text import normalize, tokenize
 
 logger = logging.getLogger(__name__)
 

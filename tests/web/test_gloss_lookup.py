@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from app import chains
-from app.config import Settings
-from app.db import Database
-from app.schemas import WordGloss
-from app.web.service import lookup_missing_gloss
+from backend import chains
+from backend.config import Settings
+from backend.db import Database
+from backend.schemas import WordGloss
+from backend.web.service import lookup_missing_gloss
 
 SENTENCE_TEXT = "Hola mundo"
 TOKEN = "mundo"

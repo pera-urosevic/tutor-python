@@ -5,7 +5,7 @@ export default defineConfig({
 	plugins: [react()],
 	base: "/static/react/",
 	build: {
-		outDir: "../app/web/static/react",
+		outDir: "../backend/web/static/react",
 		emptyOutDir: true,
 	},
 	test: {

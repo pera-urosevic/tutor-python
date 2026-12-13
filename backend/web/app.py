@@ -5,9 +5,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.config import Settings, load_config
-from app.web.api import create_api_router
-from app.web.service import StoryGenerator
+from backend.config import Settings, load_config
+from backend.web.api import create_api_router
+from backend.web.service import StoryGenerator
 
 APP_TITLE = "Tutor"
 PACKAGE_DIR = Path(__file__).parent

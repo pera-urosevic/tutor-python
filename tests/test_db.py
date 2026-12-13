@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from app.db import Database
-from app.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.db import Database
+from backend.schemas import SentencePayload, StoryPayload, WordGloss
 
 
 def _story(title: str = "El gato") -> StoryPayload:
@@ -125,7 +125,7 @@ def test_pronunciation_is_not_persisted(db: Database) -> None:
 
 def test_read_error_is_logged_not_raised(db: Database, caplog: pytest.LogCaptureFixture) -> None:
 	db.connection.close()
-	with caplog.at_level(logging.ERROR, logger="app.db"):
+	with caplog.at_level(logging.ERROR, logger="backend.db"):
 		assert db.get_gloss("es", "en", "corre", "ctx1") is None
 		assert db.latest_story() is None
 	assert caplog.text.count("SQLite error") == 2
@@ -133,7 +133,7 @@ def test_read_error_is_logged_not_raised(db: Database, caplog: pytest.LogCapture
 
 def test_write_error_is_logged_not_raised(db: Database, caplog: pytest.LogCaptureFixture) -> None:
 	db.connection.close()
-	with caplog.at_level(logging.ERROR, logger="app.db"):
+	with caplog.at_level(logging.ERROR, logger="backend.db"):
 		db.save_story(_story())
 		db.put_gloss("es", "en", "corre", "ctx1", _gloss())
 	assert caplog.text.count("SQLite error") == 2
@@ -187,7 +187,7 @@ def test_story_collection_errors_are_logged_not_raised(
 	db: Database, caplog: pytest.LogCaptureFixture
 ) -> None:
 	db.connection.close()
-	with caplog.at_level(logging.ERROR, logger="app.db"):
+	with caplog.at_level(logging.ERROR, logger="backend.db"):
 		assert db.list_stories() == []
 		assert db.get_story(1) is None
 		assert db.delete_story(1) is False

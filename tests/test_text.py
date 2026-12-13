@@ -1,4 +1,4 @@
-from app.text import normalize, tokenize
+from backend.text import normalize, tokenize
 
 
 def test_tokenize_splits_on_whitespace_and_keeps_punctuation() -> None:
