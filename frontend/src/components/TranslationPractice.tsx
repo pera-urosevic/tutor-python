@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { checkTranslation, type TranslationFeedbackResponse } from "../api";
+
+interface TranslationPracticeProps {
+	storyId: number | null;
+	disabled: boolean;
+}
+
+export default function TranslationPractice({ storyId, disabled }: TranslationPracticeProps) {
+	const [translation, setTranslation] = useState("");
+	const [feedback, setFeedback] = useState<TranslationFeedbackResponse | null>(null);
+	const [error, setError] = useState<string | null>(null);
+	const [isChecking, setIsChecking] = useState(false);
+	const sequenceRef = useRef(0);
+
+	useEffect(() => {
+		sequenceRef.current += 1;
+		setFeedback(null);
+		setError(null);
+		setIsChecking(false);
+	}, [storyId]);
+
+	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		sequenceRef.current += 1;
+		const sequence = sequenceRef.current;
+		setFeedback(null);
+		setError(null);
+		setIsChecking(true);
+		const request = storyId === null ? { translation } : { translation, story_id: storyId };
+		checkTranslation(request)
+			.then((result) => {
+				if (sequence !== sequenceRef.current) {
+					return;
+				}
+				setFeedback(result.feedback);
+				setError(result.error);
+			})
+			.catch(() => {
+				if (sequence !== sequenceRef.current) {
+					return;
+				}
+				setError("Could not check this translation.");
+			})
+			.finally(() => {
+				if (sequence === sequenceRef.current) {
+					setIsChecking(false);
+				}
+			});
+	};
+
+	return (
+		<section className="translation-practice">
+			<form className="translation-form" onSubmit={handleSubmit}>
+				<textarea
+					id="translation-input"
+					className="translation-input"
+					name="translation"
+					rows={6}
+					dir="auto"
+					placeholder="Type your translation here…"
+					value={translation}
+					onChange={(event) => {
+						setTranslation(event.target.value);
+					}}
+				/>
+				<button type="submit" className="translation-check" disabled={disabled || isChecking}>
+					Check
+				</button>
+			</form>
+			<div
+				id="translation-feedback"
+				className={isChecking ? "translation-feedback loading" : "translation-feedback"}
+				aria-live="polite"
+			>
+				{error !== null ? (
+					<p className="translation-error" role="alert">
+						{error}
+					</p>
+				) : feedback !== null ? (
+					<>
+						<h2 className="translation-verdict" dir="auto">
+							{feedback.verdict}
+						</h2>
+						{feedback.corrections.length > 0 ? (
+							<>
+								<h2 className="translation-heading">Corrections</h2>
+								<ul className="translation-corrections">
+									{feedback.corrections.map((correction, index) => (
+										<li className="translation-correction" key={index}>
+											<p className="correction-text" dir="auto">
+												<span className="correction-original">{correction.original}</span> →{" "}
+												<span className="correction-corrected">{correction.corrected}</span>
+											</p>
+											<p className="correction-explanation" dir="auto">
+												{correction.explanation}
+											</p>
+										</li>
+									))}
+								</ul>
+							</>
+						) : null}
+					</>
+				) : null}
+			</div>
+		</section>
+	);
+}

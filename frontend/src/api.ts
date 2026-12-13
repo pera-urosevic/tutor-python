@@ -56,6 +56,27 @@ export interface SelectResponse {
 	direction: string;
 }
 
+export interface TranslationCorrectionResponse {
+	original: string;
+	corrected: string;
+	explanation: string;
+}
+
+export interface TranslationFeedbackResponse {
+	verdict: string;
+	corrections: TranslationCorrectionResponse[];
+}
+
+export interface TranslationCheckRequest {
+	translation: string;
+	story_id?: number;
+}
+
+export interface TranslationCheckResponse {
+	feedback: TranslationFeedbackResponse | null;
+	error: string | null;
+}
+
 export async function fetchStory(storyId?: number): Promise<StoryStateResponse> {
 	const url = storyId === undefined ? "/api/story" : `/api/story?story_id=${storyId}`;
 	const response = await fetch(url);
@@ -112,4 +133,18 @@ export async function selectWord(request: SelectRequest): Promise<SelectResponse
 		throw new Error(`Failed to select word: ${response.status}`);
 	}
 	return (await response.json()) as SelectResponse;
+}
+
+export async function checkTranslation(
+	request: TranslationCheckRequest,
+): Promise<TranslationCheckResponse> {
+	const response = await fetch("/api/translation/check", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(request),
+	});
+	if (!response.ok) {
+		throw new Error(`Failed to check translation: ${response.status}`);
+	}
+	return (await response.json()) as TranslationCheckResponse;
 }

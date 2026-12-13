@@ -12,6 +12,7 @@ import {
 import Reader, { type WordSelection } from "./components/Reader";
 import Inspector from "./components/Inspector";
 import StoryHeader from "./components/StoryHeader";
+import TranslationPractice from "./components/TranslationPractice";
 
 function isTextEntry(target: EventTarget | null): boolean {
 	return (
@@ -288,6 +289,10 @@ export default function App() {
 							/>
 							<Inspector result={inspectorResult} loading={isLookingUp} />
 						</div>
+						<TranslationPractice
+							storyId={storyState.selected_story_id}
+							disabled={buttonsDisabled}
+						/>
 					</>
 				) : (
 					<p>{storyState.state}</p>

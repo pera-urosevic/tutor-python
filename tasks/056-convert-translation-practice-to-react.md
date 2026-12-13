@@ -1,4 +1,4 @@
-# Convert translation practice to React
+# Convert translation practice to React [DONE]
 
 ## Description
 
@@ -14,11 +14,11 @@ Add the translation practice section below the reader on `/react`: the textarea 
 
 ## Checklist
 
-- [ ] Render the section only for a ready story, preserving the `translation-practice`/`translation-form` markup: textarea `#translation-input` with `rows={6}`, `dir="auto"`, and placeholder `Type your translation here…`, plus the Check submit button (check: mocked ready state renders the form; generating and error states do not)
-- [ ] Clear previous feedback immediately on submit and post `{translation, story_id}` to `/api/translation/check` via `api.ts`, keeping the typed text in the textarea (check: resubmitting removes the old verdict while the mocked request is still pending)
-- [ ] Render an `error` response as `.translation-error` with `role="alert"` and a `feedback` response as the verdict heading (`dir="auto"`) followed by the `Corrections` list with `correction-original`, `correction-corrected`, and `correction-explanation` classes, mirroring `translation_feedback.html` (check: empty-translation error and a two-correction verdict render with the same classes and texts)
-- [ ] Add `.translation-feedback.loading` rules next to the `.translation-feedback.htmx-request` rules in `style.css` with identical declarations (dimmed panel plus `Checking…` line) and apply the `loading` class while the request is pending (check: delayed mocked fetch shows "Checking…", then the result)
-- [ ] Disable Check while its request is pending or a story is generating, under the shared page lock from tasks 054-055, and reset feedback whenever `selected_story_id` changes (check: switching stories clears the verdict and re-enables Check when idle)
+- [x] Render the section only for a ready story, preserving the `translation-practice`/`translation-form` markup: textarea `#translation-input` with `rows={6}`, `dir="auto"`, and placeholder `Type your translation here…`, plus the Check submit button (check: mocked ready state renders the form; generating and error states do not)
+- [x] Clear previous feedback immediately on submit and post `{translation, story_id}` to `/api/translation/check` via `api.ts`, keeping the typed text in the textarea (check: resubmitting removes the old verdict while the mocked request is still pending)
+- [x] Render an `error` response as `.translation-error` with `role="alert"` and a `feedback` response as the verdict heading (`dir="auto"`) followed by the `Corrections` list with `correction-original`, `correction-corrected`, and `correction-explanation` classes, mirroring `translation_feedback.html` (check: empty-translation error and a two-correction verdict render with the same classes and texts)
+- [x] Add `.translation-feedback.loading` rules next to the `.translation-feedback.htmx-request` rules in `style.css` with identical declarations (dimmed panel plus `Checking…` line) and apply the `loading` class while the request is pending (check: delayed mocked fetch shows "Checking…", then the result)
+- [x] Disable Check while its request is pending or a story is generating, under the shared page lock from tasks 054-055, and reset feedback whenever `selected_story_id` changes (check: switching stories clears the verdict and re-enables Check when idle)
 
 ## Verification
 
@@ -34,3 +34,4 @@ Add the translation practice section below the reader on `/react`: the textarea 
 - The text-entry keyboard guard from task 053 now has a real textarea to protect: arrow keys typed in the textarea must not move the word selection (covered by the `App` tests passing with this component mounted).
 - Do not touch the HTMX page, templates, `app.js`, or Python code. The `.htmx-request` CSS rules stay until task 057.
 - Depends on tasks 050, 053, and 055.
+- Applied: added `TranslationPractice.tsx` and its tests, `checkTranslation` plus response types in `api.ts`, mounted the section in `App.tsx` for ready stories, and added `.translation-feedback.loading` rules in `style.css`. Verified with `vitest run` (31 passed), `tsc --noEmit`, `vite build`, and `uv run pytest tests/web/test_react_shell.py -q` (3 passed); `pnpm` is broken in this environment, so the equivalent local binaries were used.

@@ -401,6 +401,18 @@ a {
 	font-style: italic;
 }
 
+.translation-feedback.loading {
+	opacity: 0.6;
+}
+
+.translation-feedback.loading::after {
+	content: "Checking…";
+	display: block;
+	margin-top: 0.5rem;
+	color: var(--muted);
+	font-style: italic;
+}
+
 .translation-error {
 	margin: 0;
 	color: var(--muted);
