@@ -1,8 +1,8 @@
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app.config import Settings
@@ -14,7 +14,9 @@ from app.web.service import (
 	LOOKUP_ERROR_TEXT,
 	TRANSLATION_EMPTY_TEXT,
 	TRANSLATION_ERROR_TEXT,
+	UPLOAD_ERROR_TEXT,
 	StoryGenerator,
+	build_uploaded_story,
 	check_story_translation,
 	find_gloss,
 )
@@ -63,11 +65,31 @@ def story_state(generator: StoryGenerator, story: StoryPayload | None) -> StoryS
 	return "generating"
 
 
+MAX_UPLOAD_SIZE_BYTES = 10 * 1024
+
+
+def read_uploaded_text(upload: UploadFile) -> str | None:
+	filename = upload.filename or ""
+	if not filename.lower().endswith(".txt"):
+		return None
+	data = upload.file.read(MAX_UPLOAD_SIZE_BYTES + 1)
+	if len(data) > MAX_UPLOAD_SIZE_BYTES:
+		return None
+	try:
+		text = data.decode("utf-8")
+	except UnicodeDecodeError:
+		return None
+	if not text.strip():
+		return None
+	return text
+
+
 _latest_story = latest_story
 _story_summaries = story_summaries
 _selected_story_id = selected_story_id
 _sentences = story_sentences
 _story_state = story_state
+_read_uploaded_text = read_uploaded_text
 
 
 class StorySummaryResponse(BaseModel):
@@ -126,6 +148,14 @@ class TranslationCheckRequest(BaseModel):
 class TranslationCheckResponse(BaseModel):
 	feedback: TranslationFeedback | None = None
 	error: str | None = None
+
+
+class RegenerateRequest(BaseModel):
+	topic: str | None = ""
+
+
+class DeleteStoryRequest(BaseModel):
+	story_id: int
 
 
 def build_story_state(
@@ -244,5 +274,49 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		if feedback is None:
 			return TranslationCheckResponse(error=TRANSLATION_ERROR_TEXT)
 		return TranslationCheckResponse(feedback=feedback)
+
+	@router.post("/story/regenerate", response_model=StoryStateResponse)
+	def regenerate_story(request: RegenerateRequest | None = None) -> StoryStateResponse:
+		topic = ""
+		if request is not None and request.topic is not None:
+			topic = request.topic.strip()
+		stories = story_summaries(settings)
+		generator.start(topic or None)
+		return build_story_state(settings, generator, None, stories, None, state="generating")
+
+	@router.post("/story/upload", response_model=StoryStateResponse)
+	def upload_story(story_file: Annotated[UploadFile, File()]) -> StoryStateResponse:
+		story = latest_story(settings)
+		stories = story_summaries(settings)
+		text = read_uploaded_text(story_file)
+		if text is None:
+			state: StoryState = "ready" if story is not None else story_state(generator, story)
+			return build_story_state(
+				settings,
+				generator,
+				story,
+				stories,
+				selected_story_id(story, stories),
+				state=state,
+				upload_error=UPLOAD_ERROR_TEXT,
+			)
+		payload = build_uploaded_story(settings, story_file.filename or "", text)
+		generator.start_glossing(payload)
+		return build_story_state(settings, generator, None, stories, None, state="generating")
+
+	@router.post("/story/delete", response_model=StoryStateResponse)
+	def delete_story(request: DeleteStoryRequest) -> StoryStateResponse:
+		database = Database(Path(settings.db_path))
+		try:
+			database.delete_story(request.story_id)
+			story = database.latest_story()
+			stories = database.list_stories()
+		finally:
+			database.close()
+		if story is None and generator.status != "error":
+			generator.start()
+		return build_story_state(
+			settings, generator, story, stories, selected_story_id(story, stories)
+		)
 
 	return router

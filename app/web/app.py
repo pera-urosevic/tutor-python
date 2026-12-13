@@ -15,6 +15,7 @@ from app.text import tokenize
 from app.web.api import (
 	create_api_router,
 	latest_story,
+	read_uploaded_text,
 	selected_story_id,
 	story_sentences,
 	story_state,
@@ -37,6 +38,7 @@ _story_summaries = story_summaries
 _selected_story_id = selected_story_id
 _sentences = story_sentences
 _story_state = story_state
+_read_uploaded_text = read_uploaded_text
 
 APP_TITLE = "Tutor"
 PACKAGE_DIR = Path(__file__).parent
@@ -62,19 +64,6 @@ def _story_context(
 		"selected_story_id": selected_story_id,
 		"picker_oob": picker_oob,
 	}
-
-
-def _read_uploaded_text(upload: UploadFile) -> str | None:
-	filename = upload.filename or ""
-	if not filename.lower().endswith(".txt"):
-		return None
-	try:
-		text = upload.file.read().decode("utf-8")
-	except UnicodeDecodeError:
-		return None
-	if not text.strip():
-		return None
-	return text
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

@@ -130,7 +130,7 @@ app/
 └── web/
     ├── __init__.py
     ├── app.py       # FastAPI app factory + tutor entry point
-    ├── api.py       # Read-only JSON API (`/api/story`, `/api/select`, `/api/translation/check`)
+    ├── api.py       # JSON API (`/api/story`, `/api/select`, `/api/translation/check`, `/api/story/regenerate`, `/api/story/upload`, `/api/story/delete`)
     ├── service.py   # Story lookup and gloss matching for the web routes
     ├── templates/
     │   ├── base.html

@@ -227,6 +227,7 @@ def test_txt_upload_is_glossed_in_background_and_rendered(
 		("empty.txt", b""),
 		("blank.txt", b"   \n\t "),
 		("invalid.txt", b"\xff\xfe\xfa"),
+		("oversized.txt", b"a" * (10 * 1024 + 1)),
 	],
 )
 def test_invalid_upload_renders_error_and_keeps_current_story(
