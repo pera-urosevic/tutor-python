@@ -279,6 +279,21 @@ body {
 	animation: inspector-show 0s 50ms forwards;
 }
 
+.inspector.loading > * {
+	animation: inspector-hide 0s 50ms forwards;
+}
+
+.inspector.loading::after {
+	content: "Looking up…";
+	position: absolute;
+	top: 1rem;
+	left: 1.25rem;
+	color: var(--muted);
+	font-style: italic;
+	visibility: hidden;
+	animation: inspector-show 0s 50ms forwards;
+}
+
 @keyframes inspector-hide {
 	to {
 		visibility: hidden;

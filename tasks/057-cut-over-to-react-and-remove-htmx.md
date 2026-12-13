@@ -38,11 +38,11 @@ Make the React build the only web UI: `GET /` serves the built `index.html`, and
 - [ ] Remove `jinja2` from `pyproject.toml` dependencies and refresh `uv.lock` with `uv lock` (check: `pyproject.toml` no longer lists `jinja2`; `python-multipart` stays for the upload endpoint)
 - [ ] Rewrite the web tests that assert HTML partials or `hx-` attributes to assert the React shell, 404s on retired routes, and API behavior already covered in `test_api_read.py`/`test_api_mutations.py`, deleting redundant cases (check: `uv run pytest tests/web -q` exits 0 with no test referencing templates or htmx)
 - [ ] Update `README.md` and the stack/module-layout sections of `PLAN.md` to describe the React frontend and `/api` endpoints instead of Jinja2/HTMX (check: neither file mentions HTMX or Jinja2 as the current UI)
-- [ ] Rebuild the frontend so the committed shell matches the source (check: `npm --prefix frontend run build` produces the `index.html` and assets that `/` serves)
+- [ ] Rebuild the frontend locally so the shell matches the source (the build output in `app/web/static/react/` is gitignored and not committed; check: `pnpm -C frontend run build` produces the `index.html` and assets that `/` serves)
 
 ## Verification
 
-- Command: `npm --prefix frontend run build && npm --prefix frontend test && npm --prefix frontend run typecheck && uv run pytest -q && uv run ruff check . && uv run ruff format --check . && uv run pyright .`
+- Command: `pnpm -C frontend run build && pnpm -C frontend test && pnpm -C frontend run typecheck && uv run pytest -q && uv run ruff check . && uv run ruff format --check . && uv run pyright .`
 - Expect: `exit 0`
 - Manual: run `uv run tutor`, open `http://127.0.0.1:33733/`, and run through every flow — generation polling, word click and keyboard selection, new story with a topic, valid and invalid upload, picker switching, remove confirmed and cancelled, translation check empty and real, and dark-mode rendering; all buttons must disable while requests run and the inspector must keep its height during lookups.
 
@@ -52,4 +52,4 @@ Make the React build the only web UI: `GET /` serves the built `index.html`, and
 - Do not change `app/web/service.py`, `app/web/api.py` behavior, `app/db.py`, `app/schemas.py`, `app/chains.py`, or `app/config.py`; this task only retires the HTML presentation layer.
 - The old-URL 404s are intentional: nothing outside tests links to the partial routes, and no redirects are needed for this local single-user app.
 - Keep tab indentation and double quotes in Python; run the full required checks listed in `AGENTS.md` before finishing.
-- Final task in the HTMX-to-React series (050-057); depends on tasks 050-056 all being complete, with the committed build in `app/web/static/react/` up to date.
+- Final task in the HTMX-to-React series (050-057); depends on tasks 050-056 all being complete, with the frontend rebuilt locally into `app/web/static/react/` (gitignored, not committed).

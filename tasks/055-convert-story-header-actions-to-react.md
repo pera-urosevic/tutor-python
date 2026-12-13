@@ -22,7 +22,7 @@ Add the masthead to `/react` with the tagline, language pair, "New story" topic 
 
 ## Verification
 
-- Command: `npm --prefix frontend test && npm --prefix frontend run typecheck && npm --prefix frontend run build && uv run pytest tests/web/test_react_shell.py -q`
+- Command: `pnpm -C frontend test && pnpm -C frontend run typecheck && pnpm -C frontend run build && uv run pytest tests/web/test_react_shell.py -q`
 - Expect: `exit 0`
 - Manual: run `uv run tutor`, open `http://127.0.0.1:33733/react`, and exercise New story (empty and with a topic), Upload story (valid `.txt` and a `.md` file), the picker switching between saved stories, and Remove confirmed and cancelled; every button must disable during each request and generation, and the picker must stay in sync after each action.
 

@@ -34,6 +34,7 @@ A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/), 
 
 - Python >= 3.15
 - [uv](https://docs.astral.sh/uv/)
+- Node 20+ (only to build the React preview at `/react`)
 - An OpenAI-compatible chat model endpoint for story generation, glossing, and translation feedback
 
 ## Setup
@@ -42,6 +43,13 @@ Install dependencies and sync the environment:
 
 ```bash
 uv sync
+```
+
+Build the React preview at `/react` (the output in `app/web/static/react/` is gitignored, so this step is required on a fresh clone):
+
+```bash
+pnpm -C frontend install
+pnpm -C frontend run build
 ```
 
 ## Running
@@ -94,7 +102,7 @@ Notes:
 
 ## Development
 
-Run the tests:
+Run the tests (build the frontend first, as in Setup, or the React shell tests fail):
 
 ```bash
 uv run pytest

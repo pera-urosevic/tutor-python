@@ -20,7 +20,7 @@ Handle the non-ready story states on `/react` as the HTMX `story_body.html` does
 
 ## Verification
 
-- Command: `npm --prefix frontend test && npm --prefix frontend run typecheck && npm --prefix frontend run build && uv run pytest tests/web/test_react_shell.py -q`
+- Command: `pnpm -C frontend test && pnpm -C frontend run typecheck && pnpm -C frontend run build && uv run pytest tests/web/test_react_shell.py -q`
 - Expect: `exit 0`
 - Manual: run `uv run tutor` against an empty database at `http://127.0.0.1:33733/react`; the generating text must stay until the story appears without a page reload, and with the model server stopped the error state must appear with an enabled "Try again" button.
 

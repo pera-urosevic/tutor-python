@@ -22,7 +22,7 @@ Add the translation practice section below the reader on `/react`: the textarea 
 
 ## Verification
 
-- Command: `npm --prefix frontend test && npm --prefix frontend run typecheck && npm --prefix frontend run build && uv run pytest tests/web/test_react_shell.py -q`
+- Command: `pnpm -C frontend test && pnpm -C frontend run typecheck && pnpm -C frontend run build && uv run pytest tests/web/test_react_shell.py -q`
 - Expect: `exit 0`
 - Manual: run `uv run tutor`, open `http://127.0.0.1:33733/react`, check an empty translation, a real translation, and a second check after editing; the previous feedback must clear instantly on submit, and switching stories in the picker must clear it too.
 

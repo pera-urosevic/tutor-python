@@ -142,7 +142,7 @@ app/
     └── static/
         ├── app.js
         ├── style.css
-        └── react/       # built Vite output, served at /react
+        └── react/       # built Vite output (gitignored), served at /react
 frontend/              # Vite + React + TypeScript source (built into app/web/static/react/)
 
 tests/               # mirrors app/; one test file per module
