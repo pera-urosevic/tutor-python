@@ -56,22 +56,48 @@ export interface SelectResponse {
 	direction: string;
 }
 
-export async function fetchStory(): Promise<StoryStateResponse> {
-	const response = await fetch("/api/story");
+export async function fetchStory(storyId?: number): Promise<StoryStateResponse> {
+	const url = storyId === undefined ? "/api/story" : `/api/story?story_id=${storyId}`;
+	const response = await fetch(url);
 	if (!response.ok) {
 		throw new Error(`Failed to load story: ${response.status}`);
 	}
 	return (await response.json()) as StoryStateResponse;
 }
 
-export async function regenerateStory(): Promise<StoryStateResponse> {
+export async function regenerateStory(topic?: string): Promise<StoryStateResponse> {
 	const response = await fetch("/api/story/regenerate", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({}),
+		body: JSON.stringify(topic === undefined ? {} : { topic }),
 	});
 	if (!response.ok) {
 		throw new Error(`Failed to regenerate story: ${response.status}`);
+	}
+	return (await response.json()) as StoryStateResponse;
+}
+
+export async function uploadStory(file: File): Promise<StoryStateResponse> {
+	const formData = new FormData();
+	formData.append("story_file", file);
+	const response = await fetch("/api/story/upload", {
+		method: "POST",
+		body: formData,
+	});
+	if (!response.ok) {
+		throw new Error(`Failed to upload story: ${response.status}`);
+	}
+	return (await response.json()) as StoryStateResponse;
+}
+
+export async function deleteStory(storyId: number): Promise<StoryStateResponse> {
+	const response = await fetch("/api/story/delete", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ story_id: storyId }),
+	});
+	if (!response.ok) {
+		throw new Error(`Failed to delete story: ${response.status}`);
 	}
 	return (await response.json()) as StoryStateResponse;
 }

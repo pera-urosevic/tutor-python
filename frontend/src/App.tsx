@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+	deleteStory,
 	fetchStory,
 	regenerateStory,
 	selectWord,
+	uploadStory,
 	type SelectRequest,
 	type SelectResponse,
 	type StoryStateResponse,
 } from "./api";
 import Reader, { type WordSelection } from "./components/Reader";
 import Inspector from "./components/Inspector";
+import StoryHeader from "./components/StoryHeader";
 
 function isTextEntry(target: EventTarget | null): boolean {
 	return (
@@ -25,7 +28,7 @@ export default function App() {
 	const [selected, setSelected] = useState<WordSelection | null>(null);
 	const [inspectorResult, setInspectorResult] = useState<SelectResponse | null>(null);
 	const [isLookingUp, setIsLookingUp] = useState(false);
-	const [isRegenerating, setIsRegenerating] = useState(false);
+	const [pendingCount, setPendingCount] = useState(0);
 	const selectSequenceRef = useRef(0);
 	const storySequenceRef = useRef(0);
 
@@ -38,6 +41,7 @@ export default function App() {
 	}, []);
 
 	const isGenerating = storyState?.state === "generating";
+	const buttonsDisabled = pendingCount > 0 || isGenerating;
 
 	useEffect(() => {
 		let cancelled = false;
@@ -82,24 +86,59 @@ export default function App() {
 		};
 	}, [isGenerating, applyStoryState]);
 
+	const runStoryMutation = useCallback(
+		async (request: () => Promise<StoryStateResponse>) => {
+			storySequenceRef.current += 1;
+			const sequence = storySequenceRef.current;
+			setPendingCount((count) => count + 1);
+			try {
+				const data = await request();
+				if (sequence === storySequenceRef.current) {
+					applyStoryState(data);
+				}
+			} catch {
+				// Keep the current state so the action can be tried again.
+			} finally {
+				setPendingCount((count) => count - 1);
+			}
+		},
+		[applyStoryState],
+	);
+
 	const handleRetry = useCallback(async () => {
-		if (isRegenerating) {
+		if (pendingCount > 0 || isGenerating) {
 			return;
 		}
-		storySequenceRef.current += 1;
-		const sequence = storySequenceRef.current;
-		setIsRegenerating(true);
-		try {
-			const data = await regenerateStory();
-			if (sequence === storySequenceRef.current) {
-				applyStoryState(data);
-			}
-		} catch {
-			// Keep the error state so "Try again" can be clicked again.
-		} finally {
-			setIsRegenerating(false);
-		}
-	}, [applyStoryState, isRegenerating]);
+		await runStoryMutation(() => regenerateStory());
+	}, [isGenerating, pendingCount, runStoryMutation]);
+
+	const handleNewStory = useCallback(
+		(topic: string) => {
+			void runStoryMutation(() => regenerateStory(topic));
+		},
+		[runStoryMutation],
+	);
+
+	const handleUploadStory = useCallback(
+		(file: File) => {
+			void runStoryMutation(() => uploadStory(file));
+		},
+		[runStoryMutation],
+	);
+
+	const handleSelectStory = useCallback(
+		(storyId: number) => {
+			void runStoryMutation(() => fetchStory(storyId));
+		},
+		[runStoryMutation],
+	);
+
+	const handleRemoveStory = useCallback(
+		(storyId: number) => {
+			void runStoryMutation(() => deleteStory(storyId));
+		},
+		[runStoryMutation],
+	);
 
 	const sentences = storyState?.story?.sentences ?? [];
 	const words = useMemo(
@@ -196,58 +235,63 @@ export default function App() {
 		);
 	}
 
-	if (storyState.state === "generating") {
-		return (
-			<main className="page">
-				<div className="generating">
-					<p className="generating-text">Generating story...</p>
-				</div>
-			</main>
-		);
-	}
-
-	if (storyState.state === "error") {
-		return (
-			<main className="page">
-				<div className="story-error" role="alert">
-					<p className="story-error-text">Could not generate a story.</p>
-					<button
-						type="button"
-						className="story-retry"
-						disabled={isRegenerating || isGenerating}
-						onClick={() => {
-							void handleRetry();
-						}}
-					>
-						Try again
-					</button>
-				</div>
-			</main>
-		);
-	}
-
-	if (storyState.story === null) {
-		return (
-			<main className="page">
-				<p>{storyState.state}</p>
-			</main>
-		);
-	}
-
 	return (
 		<main className="page">
-			<h1 className="story-title" dir={storyState.direction}>
-				{storyState.story.title}
-			</h1>
-			<div className="layout">
-				<Reader
-					sentences={sentences}
-					direction={storyState.direction}
-					storyId={storyState.selected_story_id}
-					selected={selected}
-					onSelect={handleSelect}
-				/>
-				<Inspector result={inspectorResult} loading={isLookingUp} />
+			<StoryHeader
+				storyState={storyState}
+				buttonsDisabled={buttonsDisabled}
+				onNewStory={handleNewStory}
+				onUploadStory={handleUploadStory}
+				onSelectStory={handleSelectStory}
+				onRemoveStory={handleRemoveStory}
+			/>
+			<div id="story">
+				{storyState.upload_error !== null && storyState.story === null ? (
+					<div className="story-upload-error" role="alert">
+						<p className="upload-error-text">{storyState.upload_error}</p>
+					</div>
+				) : storyState.state === "generating" ? (
+					<div className="generating">
+						<p className="generating-text">Generating story...</p>
+					</div>
+				) : storyState.state === "error" ? (
+					<div className="story-error" role="alert">
+						<p className="story-error-text">Could not generate a story.</p>
+						<button
+							type="button"
+							className="story-retry"
+							disabled={buttonsDisabled}
+							onClick={() => {
+								void handleRetry();
+							}}
+						>
+							Try again
+						</button>
+					</div>
+				) : storyState.story !== null ? (
+					<>
+						{storyState.upload_error !== null ? (
+							<p className="upload-error" role="alert">
+								{storyState.upload_error}
+							</p>
+						) : null}
+						<h1 className="story-title" dir={storyState.direction}>
+							{storyState.story.title}
+						</h1>
+						<div className="layout">
+							<Reader
+								sentences={sentences}
+								direction={storyState.direction}
+								storyId={storyState.selected_story_id}
+								selected={selected}
+								onSelect={handleSelect}
+							/>
+							<Inspector result={inspectorResult} loading={isLookingUp} />
+						</div>
+					</>
+				) : (
+					<p>{storyState.state}</p>
+				)}
 			</div>
 		</main>
 	);
