@@ -305,6 +305,41 @@ describe("App", () => {
 		expect(selectRequests).toEqual([{ sentence: 0, token: 1 }]);
 	});
 
+	it("clears the word selection when a new story state is applied", async () => {
+		const secondStoryState: StoryStateResponse = {
+			...readyState,
+			story:
+				readyState.story === null
+					? null
+					: { ...readyState.story, title: "Second story" },
+		};
+		const fetchMock = vi.fn(async (url: unknown) => {
+			if (url === "/api/story") {
+				return okResponse(readyState);
+			}
+			if (url === "/api/select") {
+				return okResponse(selectResponse());
+			}
+			if (url === "/api/story/regenerate") {
+				return okResponse(secondStoryState);
+			}
+			throw new Error(`Unexpected fetch: ${String(url)}`);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		const { container } = render(<App />);
+		await screen.findByRole("heading", { name: "Test story" });
+
+		fireEvent.click(screen.getByText("monde"));
+		expect(await screen.findByText("world")).toBeInTheDocument();
+		expect(container.querySelector(".word.selected")?.id).toBe("word-0-1");
+
+		fireEvent.click(screen.getByRole("button", { name: "New story" }));
+
+		expect(await screen.findByRole("heading", { name: "Second story" })).toBeInTheDocument();
+		expect(screen.getByText("Select a word")).toBeInTheDocument();
+		expect(container.querySelector(".word.selected")).toBeNull();
+	});
+
 	it("moves the selection with arrows and n/p with wrap-around, clears with Escape, and ignores keys from text entries", async () => {
 		const { selectRequests } = stubFetch(async (request) => okResponse(glossForRequest(request)));
 		const { container } = render(<App />);

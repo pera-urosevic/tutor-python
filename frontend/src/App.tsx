@@ -7,12 +7,12 @@ import {
 	uploadStory,
 	type SelectRequest,
 	type SelectResponse,
-	type StoryStateResponse,
 } from "./api";
 import Reader, { type WordSelection } from "./components/Reader";
 import Inspector from "./components/Inspector";
 import StoryHeader from "./components/StoryHeader";
 import TranslationPractice from "./components/TranslationPractice";
+import { useStoryState } from "./hooks/useStoryState";
 
 function isTextEntry(target: EventTarget | null): boolean {
 	return (
@@ -25,86 +25,20 @@ function isTextEntry(target: EventTarget | null): boolean {
 }
 
 export default function App() {
-	const [storyState, setStoryState] = useState<StoryStateResponse | null>(null);
 	const [selected, setSelected] = useState<WordSelection | null>(null);
 	const [inspectorResult, setInspectorResult] = useState<SelectResponse | null>(null);
 	const [isLookingUp, setIsLookingUp] = useState(false);
-	const [pendingCount, setPendingCount] = useState(0);
 	const selectSequenceRef = useRef(0);
-	const storySequenceRef = useRef(0);
 
-	const applyStoryState = useCallback((data: StoryStateResponse) => {
+	const resetSelection = useCallback(() => {
 		selectSequenceRef.current += 1;
 		setSelected(null);
 		setInspectorResult(null);
 		setIsLookingUp(false);
-		setStoryState(data);
 	}, []);
 
-	const isGenerating = storyState?.state === "generating";
-	const buttonsDisabled = pendingCount > 0 || isGenerating;
-
-	useEffect(() => {
-		let cancelled = false;
-		storySequenceRef.current += 1;
-		const sequence = storySequenceRef.current;
-		fetchStory()
-			.then((data) => {
-				if (!cancelled && sequence === storySequenceRef.current) {
-					applyStoryState(data);
-				}
-			})
-			.catch(() => {
-				if (!cancelled && sequence === storySequenceRef.current) {
-					setStoryState(null);
-				}
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, [applyStoryState]);
-
-	useEffect(() => {
-		if (!isGenerating) {
-			return;
-		}
-		const intervalId = setInterval(() => {
-			storySequenceRef.current += 1;
-			const sequence = storySequenceRef.current;
-			fetchStory()
-				.then((data) => {
-					if (sequence === storySequenceRef.current) {
-						applyStoryState(data);
-					}
-				})
-				.catch(() => {
-					// Keep polling; the next tick retries the fetch.
-				});
-		}, 2000);
-		return () => {
-			clearInterval(intervalId);
-			storySequenceRef.current += 1;
-		};
-	}, [isGenerating, applyStoryState]);
-
-	const runStoryMutation = useCallback(
-		async (request: () => Promise<StoryStateResponse>) => {
-			storySequenceRef.current += 1;
-			const sequence = storySequenceRef.current;
-			setPendingCount((count) => count + 1);
-			try {
-				const data = await request();
-				if (sequence === storySequenceRef.current) {
-					applyStoryState(data);
-				}
-			} catch {
-				// Keep the current state so the action can be tried again.
-			} finally {
-				setPendingCount((count) => count - 1);
-			}
-		},
-		[applyStoryState],
-	);
+	const { storyState, pendingCount, buttonsDisabled, isGenerating, runStoryMutation } =
+		useStoryState({ onStoryStateChange: resetSelection });
 
 	const handleRetry = useCallback(async () => {
 		if (pendingCount > 0 || isGenerating) {
