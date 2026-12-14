@@ -80,20 +80,9 @@ function stubStoryFetch(
 	};
 }
 
-async function flushAsync(): Promise<void> {
-	await act(async () => {
-		for (let index = 0; index < 10; index += 1) {
-			await Promise.resolve();
-		}
-	});
-}
-
 async function advanceTimers(milliseconds: number): Promise<void> {
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(milliseconds);
-		for (let index = 0; index < 10; index += 1) {
-			await Promise.resolve();
-		}
 	});
 }
 
@@ -453,7 +442,7 @@ describe("App", () => {
 			okResponse(payloads[Math.min(callIndex, payloads.length - 1)]),
 		);
 		const { container } = render(<App />);
-		await flushAsync();
+		await advanceTimers(0);
 
 		expect(screen.getByText("Generating story...")).toBeInTheDocument();
 		expect(getStoryCallCount()).toBe(1);
@@ -480,7 +469,7 @@ describe("App", () => {
 		vi.useFakeTimers();
 		const { getStoryCallCount } = stubStoryFetch(async () => okResponse(generatingState));
 		const { unmount } = render(<App />);
-		await flushAsync();
+		await advanceTimers(0);
 		expect(getStoryCallCount()).toBe(1);
 
 		unmount();
@@ -501,7 +490,7 @@ describe("App", () => {
 			return okResponse(generatingState);
 		});
 		render(<App />);
-		await flushAsync();
+		await advanceTimers(0);
 		expect(screen.getByText("Generating story...")).toBeInTheDocument();
 
 		await advanceTimers(2000);
@@ -513,7 +502,7 @@ describe("App", () => {
 		expect(getStoryCallCount()).toBe(3);
 
 		firstPoll.resolve(okResponse(generatingState));
-		await flushAsync();
+		await advanceTimers(0);
 		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
 		expect(screen.queryByText("Generating story...")).not.toBeInTheDocument();
 
@@ -542,10 +531,10 @@ describe("App", () => {
 			async (callIndex) => okResponse(callIndex === 0 ? errorState : readyState),
 		);
 		render(<App />);
-		await flushAsync();
+		await advanceTimers(0);
 
 		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-		await flushAsync();
+		await advanceTimers(0);
 
 		expect(regenerateRequests).toEqual([{}]);
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -570,16 +559,16 @@ describe("App", () => {
 			() => pendingRegenerate.promise,
 		);
 		render(<App />);
-		await flushAsync();
+		await advanceTimers(0);
 
 		const button = screen.getByRole("button", { name: "Try again" });
 		expect(button).not.toBeDisabled();
 		fireEvent.click(button);
-		await flushAsync();
+		await advanceTimers(0);
 		expect(button).toBeDisabled();
 
 		pendingRegenerate.resolve(okResponse(generatingState));
-		await flushAsync();
+		await advanceTimers(0);
 		expect(screen.getByText("Generating story...")).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 
