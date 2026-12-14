@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { checkTranslation, type TranslationFeedbackResponse } from "../api";
 import { useSequenceGuard } from "../hooks/useSequenceGuard";
 
@@ -14,12 +14,14 @@ export default function TranslationPractice({ storyId, disabled }: TranslationPr
 	const [isChecking, setIsChecking] = useState(false);
 	const { next: nextSequence, isStale } = useSequenceGuard();
 
-	useEffect(() => {
+	const [previousStoryId, setPreviousStoryId] = useState(storyId);
+	if (previousStoryId !== storyId) {
+		setPreviousStoryId(storyId);
 		nextSequence();
 		setFeedback(null);
 		setError(null);
 		setIsChecking(false);
-	}, [storyId, nextSequence]);
+	}
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
