@@ -394,6 +394,35 @@ describe("App", () => {
 		textarea.remove();
 	});
 
+	it("ignores shortcuts with ctrl, meta, or alt modifiers", async () => {
+		const { selectRequests } = stubFetch(async (request) => okResponse(glossForRequest(request)));
+		const { container } = render(<App />);
+		await screen.findByRole("heading", { name: "Test story" });
+
+		fireEvent.keyDown(document.body, { key: "ArrowRight" });
+		expect(container.querySelector(".word.selected")?.id).toBe("word-0-0");
+		expect(await screen.findByText("meaning of Bonjour")).toBeInTheDocument();
+		const requestCount = selectRequests.length;
+
+		expect(fireEvent.keyDown(document.body, { key: "ArrowRight", ctrlKey: true })).toBe(true);
+		expect(fireEvent.keyDown(document.body, { key: "n", metaKey: true })).toBe(true);
+		expect(fireEvent.keyDown(document.body, { key: "p", altKey: true })).toBe(true);
+		expect(container.querySelector(".word.selected")?.id).toBe("word-0-0");
+		expect(selectRequests).toHaveLength(requestCount);
+	});
+
+	it("handles Escape even when the story has no words", async () => {
+		const emptyStoryState: StoryStateResponse = {
+			...readyState,
+			story: readyState.story === null ? null : { ...readyState.story, sentences: [] },
+		};
+		stubFetch(async () => okResponse(selectResponse()), emptyStoryState);
+		render(<App />);
+		await screen.findByRole("heading", { name: "Test story" });
+
+		expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false);
+	});
+
 	it("ignores stale lookup responses resolving out of order", async () => {
 		const pendingLookups: Array<Deferred<FetchResponse>> = [];
 		stubFetch(() => {

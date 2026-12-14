@@ -1,44 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-	deleteStory,
-	fetchStory,
-	regenerateStory,
-	selectWord,
-	uploadStory,
-	type SelectRequest,
-	type SelectResponse,
-} from "./api";
-import Reader, { type WordSelection } from "./components/Reader";
+import { useCallback, useMemo } from "react";
+import { deleteStory, fetchStory, regenerateStory, uploadStory } from "./api";
 import Inspector from "./components/Inspector";
+import Reader from "./components/Reader";
 import StoryHeader from "./components/StoryHeader";
 import TranslationPractice from "./components/TranslationPractice";
 import { useStoryState } from "./hooks/useStoryState";
-
-function isTextEntry(target: EventTarget | null): boolean {
-	return (
-		target instanceof HTMLElement &&
-		(target.isContentEditable ||
-			target.tagName === "INPUT" ||
-			target.tagName === "TEXTAREA" ||
-			target.tagName === "SELECT")
-	);
-}
+import { useWordNavigation } from "./hooks/useWordNavigation";
+import { useWordSelection } from "./hooks/useWordSelection";
 
 export default function App() {
-	const [selected, setSelected] = useState<WordSelection | null>(null);
-	const [inspectorResult, setInspectorResult] = useState<SelectResponse | null>(null);
-	const [isLookingUp, setIsLookingUp] = useState(false);
-	const selectSequenceRef = useRef(0);
-
-	const resetSelection = useCallback(() => {
-		selectSequenceRef.current += 1;
-		setSelected(null);
-		setInspectorResult(null);
-		setIsLookingUp(false);
-	}, []);
-
 	const { storyState, pendingCount, buttonsDisabled, isGenerating, runStoryMutation } =
-		useStoryState({ onStoryStateChange: resetSelection });
+		useStoryState();
 
 	const handleRetry = useCallback(async () => {
 		if (pendingCount > 0 || isGenerating) {
@@ -84,83 +56,15 @@ export default function App() {
 		[sentences],
 	);
 
-	const handleSelect = useCallback(
-		(sentence: number, token: number) => {
-			selectSequenceRef.current += 1;
-			const sequence = selectSequenceRef.current;
-			setSelected({ sentence, token });
-			setIsLookingUp(true);
-			const storyId = storyState?.selected_story_id ?? null;
-			const request: SelectRequest =
-				storyId !== null ? { sentence, token, story_id: storyId } : { sentence, token };
-			selectWord(request)
-				.then((result) => {
-					if (sequence !== selectSequenceRef.current) {
-						return;
-					}
-					setInspectorResult(result);
-					setIsLookingUp(false);
-				})
-				.catch(() => {
-					if (sequence !== selectSequenceRef.current) {
-						return;
-					}
-					const sentenceData = sentences.find((item) => item.index === sentence);
-					setInspectorResult({
-						idle_text: "Select a word",
-						gloss: null,
-						error: "Could not look up this word.",
-						word_text: sentenceData?.tokens[token] ?? "",
-						sentence_text: sentenceData?.text ?? "",
-						lookup_link: null,
-						sentence_lookup_link: null,
-						direction: storyState?.direction ?? "ltr",
-					});
-					setIsLookingUp(false);
-				});
-		},
-		[sentences, storyState],
-	);
+	const { selected, inspectorResult, isLookingUp, handleSelect, handleClearSelection } =
+		useWordSelection({ sentences, storyState });
 
-	const handleClearSelection = useCallback(() => {
-		selectSequenceRef.current += 1;
-		setSelected(null);
-		setInspectorResult(null);
-		setIsLookingUp(false);
-	}, []);
-
-	useEffect(() => {
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (isTextEntry(event.target)) {
-				return;
-			}
-			if (words.length === 0) {
-				return;
-			}
-			const index =
-				selected === null
-					? -1
-					: words.findIndex(
-							(word) => word.sentence === selected.sentence && word.token === selected.token,
-						);
-			if (event.key === "ArrowRight" || event.key === "n") {
-				event.preventDefault();
-				const word = words[(index + 1) % words.length];
-				handleSelect(word.sentence, word.token);
-			} else if (event.key === "ArrowLeft" || event.key === "p") {
-				event.preventDefault();
-				const word = index <= 0 ? words[words.length - 1] : words[index - 1];
-				handleSelect(word.sentence, word.token);
-			} else if (event.key === "Escape") {
-				event.preventDefault();
-				handleClearSelection();
-			}
-		};
-		document.addEventListener("keydown", onKeyDown);
-		return () => {
-			document.removeEventListener("keydown", onKeyDown);
-		};
-	}, [words, selected, handleSelect, handleClearSelection]);
+	useWordNavigation({
+		words,
+		selected,
+		onSelect: handleSelect,
+		onClearSelection: handleClearSelection,
+	});
 
 	if (storyState === null) {
 		return (
