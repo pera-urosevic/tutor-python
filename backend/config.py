@@ -25,7 +25,8 @@ class Settings:
 	level: str = "intermediate"
 	lookup_url: str = "https://translate.google.com/?text={word}"
 	chat_model: str = "gemma4"
-	base_url: str = os.environ.get("AI_API_URL", "")
+	ai_url: str = os.environ.get("AI_API_URL", "")
+	ai_key: str = os.environ.get("AI_API_KEY", "")
 	db_path: str = "~/.local/share/tutor/tutor.db"
 
 	def __post_init__(self) -> None:

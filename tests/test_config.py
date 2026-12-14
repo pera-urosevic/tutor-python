@@ -104,6 +104,10 @@ def test_empty_lookup_url_is_allowed() -> None:
 	assert load_config().lookup_url == ""
 
 
+def test_ai_key_default_from_environment() -> None:
+	assert Settings().ai_key == os.environ.get("AI_API_KEY", "")
+
+
 def test_tilde_is_expanded_in_db_path(
 	monkeypatch: pytest.MonkeyPatch,
 	tmp_path: Path,

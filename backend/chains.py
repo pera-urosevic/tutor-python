@@ -68,7 +68,12 @@ def language_name(code: str) -> str:
 
 
 def build_chat_model(settings: Settings) -> BaseChatModel:
-	return init_chat_model(settings.chat_model, model_provider="openai", base_url=settings.base_url)
+	return init_chat_model(
+		settings.chat_model,
+		model_provider="openai",
+		base_url=settings.ai_url,
+		api_key=settings.ai_key,
+	)
 
 
 def generate_story(settings: Settings, topic: str | None = None) -> StoryPayload:

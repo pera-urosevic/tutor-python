@@ -66,12 +66,19 @@ def test_language_name_falls_back_to_code_when_invalid() -> None:
 	assert chains.language_name("not a code") == "not a code"
 
 
-def test_build_chat_model_passes_model_and_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_build_chat_model_passes_model_base_url_and_api_key(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
 	init = MagicMock()
 	monkeypatch.setattr(chains, "init_chat_model", init)
-	settings = Settings(chat_model="test", base_url="http://127.0.0.1:9/v1")
+	settings = Settings(chat_model="test", ai_url="http://127.0.0.1:9/v1", ai_key="secret")
 	result = chains.build_chat_model(settings)
-	init.assert_called_once_with("test", model_provider="openai", base_url="http://127.0.0.1:9/v1")
+	init.assert_called_once_with(
+		"test",
+		model_provider="openai",
+		base_url="http://127.0.0.1:9/v1",
+		api_key="secret",
+	)
 	assert result is init.return_value
 
 

@@ -38,7 +38,7 @@ class StoryPayload(BaseModel):
 	sentences: list[SentencePayload]
 ```
 
-- `build_chat_model(settings)` in `backend/chains.py` builds the chat model with `init_chat_model(settings.chat_model, model_provider="openai", base_url=settings.base_url)`. Construction makes no server request; the OpenAI-compatible provider keeps the app local-first while `chat_model` names only the server-side model (e.g. `gemma4`).
+- `build_chat_model(settings)` in `backend/chains.py` builds the chat model with `init_chat_model(settings.chat_model, model_provider="openai", base_url=settings.ai_url, api_key=settings.ai_key)`. Construction makes no server request; the OpenAI-compatible provider keeps the app local-first while `chat_model` names only the server-side model (e.g. `gemma4`).
 - Glosses are matched per sentence by normalized surface form (`WordGloss.normalized_surface`: `lower()`, surrounding punctuation stripped with `string.punctuation`), not through a global `dict[str, WordGloss]`: the same surface may carry different meanings in different sentences, and punctuation-attached tokens must still match. When the model splits an attached prefix into its own gloss (`pre` + `fix` for `prefix`), `resolve_gloss` merges adjacent glosses whose concatenated normalized surfaces equal the token, and any token still unmatched is re-glossed with the contextual lookup before the story is saved.
 - The reader tokenizes `text` itself; it never assumes the LLM's tokenization matches its own.
 - On a miss (unmapped inflection, punctuation, homograph), the fallback runs a contextual lookup with the full sentence: `prompt | chat_model.with_structured_output(WordGloss)`.
@@ -91,14 +91,14 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 ### 4. Configuration
 
 - `~/.config/tutor/config.toml`, overridable by `TUTOR_*` environment variables.
-- Keys: `target_lang`, `native_lang`, `direction`, `level`, `lookup_url`, `chat_model`, `base_url`, `db_path`.
+- Keys: `target_lang`, `native_lang`, `direction`, `level`, `lookup_url`, `chat_model`, `ai_url`, `ai_key`, `db_path`.
 - Precedence: `Settings` defaults → TOML file → `TUTOR_<KEY>` environment variables (e.g. `TUTOR_TARGET_LANG`).
 - `direction` is `ltr` (default) or `rtl`; it sets the `dir` attribute on the story title and reader only, and any other value raises `ValueError`.
 - `level` is one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent` (default `intermediate`); it sets the difficulty of generated stories, and any other value raises `ValueError`.
 - `lookup_url` is a URL template for the inspector lookup links: `{word}` is replaced with the URL-encoded selected word (word heading) or the whole sentence (sentence link below the gloss details), and an empty value hides both links. It defaults to `https://translate.google.com/?text={word}`.
 - `~` is expanded in `db_path` after merging.
-- `chat_model` defaults to `gemma4`; `base_url` defaults to `AI_API_URL`.
-- Secrets (only if a hosted model is ever configured) come from environment variables and are never stored in the config file.
+- `chat_model` defaults to `gemma4`; `ai_url` defaults to `AI_API_URL`; `ai_key` defaults to `AI_API_KEY`.
+- The API key (`ai_key`) is the only secret; it defaults to the `AI_API_KEY` environment variable and can be set in the config file or via `TUTOR_AI_KEY`.
 
 ### 5. Error Handling
 
