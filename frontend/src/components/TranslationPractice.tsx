@@ -91,8 +91,11 @@ export default function TranslationPractice({ storyId, disabled }: TranslationPr
 							<>
 								<h2 className="translation-heading">Corrections</h2>
 								<ul className="translation-corrections">
-									{feedback.corrections.map((correction, index) => (
-										<li className="translation-correction" key={index}>
+									{feedback.corrections.map((correction) => (
+										<li
+											className="translation-correction"
+											key={`${correction.original}::${correction.corrected}::${correction.explanation}`}
+										>
 											<p className="correction-text" dir="auto">
 												<span className="correction-original">{correction.original}</span> →{" "}
 												<span className="correction-corrected">{correction.corrected}</span>

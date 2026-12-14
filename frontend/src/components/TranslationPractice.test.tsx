@@ -160,4 +160,37 @@ describe("TranslationPractice", () => {
 			expect(checkTranslationMock).toHaveBeenCalledWith({ translation: "Bonjour." });
 		});
 	});
+
+	it("replaces the corrections when a second verdict arrives", async () => {
+		checkTranslationMock.mockResolvedValueOnce(correctionResponse).mockResolvedValueOnce({
+			feedback: {
+				verdict: "Second verdict.",
+				corrections: [
+					{
+						original: "les chien",
+						corrected: "les chiens",
+						explanation: "The noun takes a plural s after les.",
+					},
+				],
+			},
+			error: null,
+		});
+		const { container } = renderPractice();
+		const form = container.querySelector(".translation-form") as HTMLFormElement;
+
+		fireEvent.submit(form);
+		expect(
+			await screen.findByRole("heading", { name: "Close, but fix two things." }),
+		).toBeInTheDocument();
+		const firstItems = container.querySelectorAll(".translation-correction");
+		expect(firstItems).toHaveLength(2);
+		expect(firstItems[0]).toHaveTextContent("J'ai allé → Je suis allé");
+
+		fireEvent.submit(form);
+		expect(await screen.findByRole("heading", { name: "Second verdict." })).toBeInTheDocument();
+		const secondItems = container.querySelectorAll(".translation-correction");
+		expect(secondItems).toHaveLength(1);
+		expect(secondItems[0]).toHaveTextContent("les chien → les chiens");
+		expect(secondItems[0]).not.toBe(firstItems[0]);
+	});
 });
