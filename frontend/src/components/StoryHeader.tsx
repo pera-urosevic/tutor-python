@@ -1,8 +1,11 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import type { StoryStateResponse } from "../api";
+import type { StorySummaryResponse } from "../api";
 
 interface StoryHeaderProps {
-	storyState: StoryStateResponse;
+	targetLang: string;
+	nativeLang: string;
+	stories: StorySummaryResponse[];
+	selectedStoryId: number | null;
 	buttonsDisabled: boolean;
 	onNewStory: (topic: string) => void;
 	onUploadStory: (file: File) => void;
@@ -10,8 +13,27 @@ interface StoryHeaderProps {
 	onRemoveStory: (storyId: number) => void;
 }
 
+const storyDateFormatter = new Intl.DateTimeFormat("en", {
+	year: "numeric",
+	month: "short",
+	day: "numeric",
+	hour: "numeric",
+	minute: "2-digit",
+	timeZone: "UTC",
+});
+
+export function formatStoryDate(createdAt: string): string {
+	// The API stores UTC timestamps; some arrive without an explicit offset.
+	const hasTimeZone = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(createdAt);
+	const date = new Date(hasTimeZone ? createdAt : `${createdAt}Z`);
+	return storyDateFormatter.format(date);
+}
+
 export default function StoryHeader({
-	storyState,
+	targetLang,
+	nativeLang,
+	stories,
+	selectedStoryId,
 	buttonsDisabled,
 	onNewStory,
 	onUploadStory,
@@ -21,12 +43,10 @@ export default function StoryHeader({
 	const [topic, setTopic] = useState("");
 	const fileInputRef = useRef<HTMLInputElement>(null);
 
-	const targetLang = storyState.story?.target_lang ?? storyState.target_lang;
-	const nativeLang = storyState.story?.native_lang ?? storyState.native_lang;
-
 	const handleNewStorySubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		onNewStory(topic);
+		setTopic("");
 	};
 
 	const handleUploadSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -34,6 +54,9 @@ export default function StoryHeader({
 		const file = fileInputRef.current?.files?.[0] ?? null;
 		if (file !== null) {
 			onUploadStory(file);
+		}
+		if (fileInputRef.current !== null) {
+			fileInputRef.current.value = "";
 		}
 	};
 
@@ -45,14 +68,13 @@ export default function StoryHeader({
 	};
 
 	const handleRemove = () => {
-		const storyId = storyState.selected_story_id;
-		if (storyId === null) {
+		if (selectedStoryId === null) {
 			return;
 		}
 		if (!window.confirm("Remove this story?")) {
 			return;
 		}
-		onRemoveStory(storyId);
+		onRemoveStory(selectedStoryId);
 	};
 
 	return (
@@ -90,30 +112,30 @@ export default function StoryHeader({
 						New story
 					</button>
 				</form>
-				{storyState.stories.length > 0 ? (
+				{stories.length > 0 ? (
 					<div id="story-picker" className="story-picker">
 						<select
 							name="story_id"
 							className="story-select"
 							aria-label="Saved stories"
-							value={storyState.selected_story_id ?? ""}
+							value={selectedStoryId ?? ""}
 							onChange={handleSelectChange}
 						>
-							{storyState.selected_story_id === null ? (
+							{selectedStoryId === null ? (
 								<option value="" disabled>
 									Select a story…
 								</option>
 							) : null}
-							{storyState.stories.map((saved) => (
+							{stories.map((saved) => (
 								<option key={saved.id} value={saved.id}>
-									{saved.title} · {saved.created_at.slice(0, 16).replace("T", " ")}
+									{saved.title} · {formatStoryDate(saved.created_at)}
 								</option>
 							))}
 						</select>
 						<button
 							type="button"
 							className="remove-story"
-							disabled={buttonsDisabled || storyState.selected_story_id === null}
+							disabled={buttonsDisabled || selectedStoryId === null}
 							onClick={handleRemove}
 						>
 							Remove

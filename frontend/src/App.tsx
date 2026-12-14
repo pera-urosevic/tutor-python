@@ -80,10 +80,16 @@ export default function App() {
 		);
 	}
 
+	const targetLang = storyState.story?.target_lang ?? storyState.target_lang;
+	const nativeLang = storyState.story?.native_lang ?? storyState.native_lang;
+
 	return (
 		<main className="page">
 			<StoryHeader
-				storyState={storyState}
+				targetLang={targetLang}
+				nativeLang={nativeLang}
+				stories={storyState.stories}
+				selectedStoryId={storyState.selected_story_id}
 				buttonsDisabled={buttonsDisabled}
 				onNewStory={handleNewStory}
 				onUploadStory={handleUploadStory}

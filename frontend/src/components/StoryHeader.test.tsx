@@ -10,6 +10,7 @@ import {
 	selectResponse,
 	type FetchResponse,
 } from "../test/fixtures";
+import { formatStoryDate } from "./StoryHeader";
 
 type FetchHandler = (url: unknown, init?: RequestInit) => Promise<FetchResponse>;
 
@@ -79,6 +80,11 @@ describe("StoryHeader", () => {
 		expect(screen.getByRole("button", { name: "Upload story" })).toBeDisabled();
 	});
 
+	it("formats story dates with a fixed locale and time zone", () => {
+		expect(formatStoryDate("2026-12-13T00:00:00")).toBe("Dec 13, 2026, 12:00 AM");
+		expect(formatStoryDate("2026-12-14T09:30:00Z")).toBe("Dec 14, 2026, 9:30 AM");
+	});
+
 	it("posts the typed topic on new-story submit and shows the generating state", async () => {
 		const regenerateBodies: unknown[] = [];
 		const fetchMock = stubFetch(async (url, init) => {
@@ -101,21 +107,30 @@ describe("StoryHeader", () => {
 
 		expect(await screen.findByText("Generating story...")).toBeInTheDocument();
 		expect(regenerateBodies).toEqual([{ topic: "space opera" }]);
+		expect(topicInput).toHaveValue("");
 		expect(fetchMock).toHaveBeenCalledWith(
 			"/api/story/regenerate",
 			expect.objectContaining({ method: "POST", body: JSON.stringify({ topic: "space opera" }) }),
 		);
 		expect(screen.getByRole("button", { name: "New story" })).toBeDisabled();
+
+		fireEvent.change(topicInput as Element, { target: { value: "second topic" } });
+		fireEvent.submit(container.querySelector(".new-story-form") as Element);
+		await flushAsync();
+		expect(regenerateBodies).toEqual([
+			{ topic: "space opera" },
+			{ topic: "second topic" },
+		]);
 	});
 
 	it("submits the upload as multipart FormData with the story_file field", async () => {
-		let uploadInit: RequestInit | undefined;
+		const uploadInits: RequestInit[] = [];
 		const fetchMock = stubFetch(async (url, init) => {
 			if (url === "/api/story") {
 				return okResponse(readyState);
 			}
 			if (url === "/api/story/upload") {
-				uploadInit = init;
+				uploadInits.push(init ?? {});
 				return okResponse(generatingState);
 			}
 			throw new Error(`Unexpected fetch: ${String(url)}`);
@@ -131,10 +146,17 @@ describe("StoryHeader", () => {
 
 		expect(await screen.findByText("Generating story...")).toBeInTheDocument();
 		expect(fetchMock).toHaveBeenCalledWith("/api/story/upload", expect.anything());
+		expect((fileInput as HTMLInputElement).value).toBe("");
+		const uploadInit = uploadInits[0];
 		expect(uploadInit?.method).toBe("POST");
 		expect(uploadInit?.headers).toBeUndefined();
 		expect(uploadInit?.body).toBeInstanceOf(FormData);
 		expect((uploadInit?.body as FormData).get("story_file")).toBe(file);
+
+		fireEvent.change(fileInput as Element, { target: { files: [file] } });
+		fireEvent.submit(container.querySelector(".upload-story-form") as Element);
+		await flushAsync();
+		expect(uploadInits).toHaveLength(2);
 	});
 
 	it("renders upload_error as the standalone alert when there is no story", async () => {
@@ -206,9 +228,11 @@ describe("StoryHeader", () => {
 		const placeholder = screen.getByRole("option", { name: "Select a story…" });
 		expect(placeholder).toBeDisabled();
 		expect((placeholder as HTMLOptionElement).selected).toBe(true);
-		expect(screen.getByRole("option", { name: "Test story · 2026-12-13 00:00" })).toBeInTheDocument();
 		expect(
-			screen.getByRole("option", { name: "Second story · 2026-12-14 09:30" }),
+			screen.getByRole("option", { name: "Test story · Dec 13, 2026, 12:00 AM" }),
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole("option", { name: "Second story · Dec 14, 2026, 9:30 AM" }),
 		).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
 
