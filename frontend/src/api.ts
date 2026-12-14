@@ -77,74 +77,161 @@ export interface TranslationCheckResponse {
 	error: string | null;
 }
 
+class HttpError extends Error {
+	readonly status: number;
+
+	constructor(status: number) {
+		super(`Request failed with status ${status}`);
+		this.name = "HttpError";
+		this.status = status;
+	}
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+	const response = init === undefined ? await fetch(url) : await fetch(url, init);
+	if (!response.ok) {
+		throw new HttpError(response.status);
+	}
+	return (await response.json()) as T;
+}
+
+function withEndpointMessage(message: string) {
+	return (error: unknown): never => {
+		if (error instanceof HttpError) {
+			throw new Error(`${message}: ${error.status}`);
+		}
+		throw error;
+	};
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNullableString(value: unknown): value is string | null {
+	return value === null || typeof value === "string";
+}
+
+function isNullableRecord(value: unknown): value is Record<string, unknown> | null {
+	return value === null || isRecord(value);
+}
+
+function isStoryStateResponse(value: unknown): value is StoryStateResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return (
+		(value.state === "ready" || value.state === "generating" || value.state === "error") &&
+		typeof value.direction === "string" &&
+		typeof value.target_lang === "string" &&
+		typeof value.native_lang === "string" &&
+		(value.selected_story_id === null || typeof value.selected_story_id === "number") &&
+		Array.isArray(value.stories) &&
+		isNullableRecord(value.story) &&
+		isNullableString(value.upload_error)
+	);
+}
+
+function isSelectResponse(value: unknown): value is SelectResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return (
+		typeof value.idle_text === "string" &&
+		isNullableRecord(value.gloss) &&
+		isNullableString(value.error) &&
+		typeof value.word_text === "string" &&
+		typeof value.sentence_text === "string" &&
+		isNullableString(value.lookup_link) &&
+		isNullableString(value.sentence_lookup_link) &&
+		typeof value.direction === "string"
+	);
+}
+
+function isTranslationCheckResponse(value: unknown): value is TranslationCheckResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return isNullableRecord(value.feedback) && isNullableString(value.error);
+}
+
+function parseStoryState(value: unknown): StoryStateResponse {
+	if (!isStoryStateResponse(value)) {
+		throw new Error("Malformed StoryStateResponse payload");
+	}
+	return value;
+}
+
+function parseSelectResponse(value: unknown): SelectResponse {
+	if (!isSelectResponse(value)) {
+		throw new Error("Malformed SelectResponse payload");
+	}
+	return value;
+}
+
+function parseTranslationCheckResponse(value: unknown): TranslationCheckResponse {
+	if (!isTranslationCheckResponse(value)) {
+		throw new Error("Malformed TranslationCheckResponse payload");
+	}
+	return value;
+}
+
 export async function fetchStory(storyId?: number): Promise<StoryStateResponse> {
 	const url = storyId === undefined ? "/api/story" : `/api/story?story_id=${storyId}`;
-	const response = await fetch(url);
-	if (!response.ok) {
-		throw new Error(`Failed to load story: ${response.status}`);
-	}
-	return (await response.json()) as StoryStateResponse;
+	return request<unknown>(url)
+		.then(parseStoryState)
+		.catch(withEndpointMessage("Failed to load story"));
 }
 
 export async function regenerateStory(topic?: string): Promise<StoryStateResponse> {
-	const response = await fetch("/api/story/regenerate", {
+	return request<unknown>("/api/story/regenerate", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(topic === undefined ? {} : { topic }),
-	});
-	if (!response.ok) {
-		throw new Error(`Failed to regenerate story: ${response.status}`);
-	}
-	return (await response.json()) as StoryStateResponse;
+	})
+		.then(parseStoryState)
+		.catch(withEndpointMessage("Failed to regenerate story"));
 }
 
 export async function uploadStory(file: File): Promise<StoryStateResponse> {
 	const formData = new FormData();
 	formData.append("story_file", file);
-	const response = await fetch("/api/story/upload", {
+	return request<unknown>("/api/story/upload", {
 		method: "POST",
 		body: formData,
-	});
-	if (!response.ok) {
-		throw new Error(`Failed to upload story: ${response.status}`);
-	}
-	return (await response.json()) as StoryStateResponse;
+	})
+		.then(parseStoryState)
+		.catch(withEndpointMessage("Failed to upload story"));
 }
 
 export async function deleteStory(storyId: number): Promise<StoryStateResponse> {
-	const response = await fetch("/api/story/delete", {
+	return request<unknown>("/api/story/delete", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ story_id: storyId }),
-	});
-	if (!response.ok) {
-		throw new Error(`Failed to delete story: ${response.status}`);
-	}
-	return (await response.json()) as StoryStateResponse;
+	})
+		.then(parseStoryState)
+		.catch(withEndpointMessage("Failed to delete story"));
 }
 
-export async function selectWord(request: SelectRequest): Promise<SelectResponse> {
-	const response = await fetch("/api/select", {
+export async function selectWord(payload: SelectRequest): Promise<SelectResponse> {
+	return request<unknown>("/api/select", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(request),
-	});
-	if (!response.ok) {
-		throw new Error(`Failed to select word: ${response.status}`);
-	}
-	return (await response.json()) as SelectResponse;
+		body: JSON.stringify(payload),
+	})
+		.then(parseSelectResponse)
+		.catch(withEndpointMessage("Failed to select word"));
 }
 
 export async function checkTranslation(
-	request: TranslationCheckRequest,
+	payload: TranslationCheckRequest,
 ): Promise<TranslationCheckResponse> {
-	const response = await fetch("/api/translation/check", {
+	return request<unknown>("/api/translation/check", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(request),
-	});
-	if (!response.ok) {
-		throw new Error(`Failed to check translation: ${response.status}`);
-	}
-	return (await response.json()) as TranslationCheckResponse;
+		body: JSON.stringify(payload),
+	})
+		.then(parseTranslationCheckResponse)
+		.catch(withEndpointMessage("Failed to check translation"));
 }
