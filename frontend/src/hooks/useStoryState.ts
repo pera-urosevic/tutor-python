@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchStory, type StoryStateResponse } from "../api";
+import { useSequenceGuard } from "./useSequenceGuard";
 
 const POLL_INTERVAL_MS = 2000;
 
@@ -20,7 +21,7 @@ export function useStoryState({
 }: UseStoryStateOptions = {}): StoryStateHook {
 	const [storyState, setStoryState] = useState<StoryStateResponse | null>(null);
 	const [pendingCount, setPendingCount] = useState(0);
-	const storySequenceRef = useRef(0);
+	const { next: nextSequence, isStale } = useSequenceGuard();
 
 	const applyStoryState = useCallback(
 		(data: StoryStateResponse) => {
@@ -35,23 +36,22 @@ export function useStoryState({
 
 	useEffect(() => {
 		let cancelled = false;
-		storySequenceRef.current += 1;
-		const sequence = storySequenceRef.current;
+		const sequence = nextSequence();
 		fetchStory()
 			.then((data) => {
-				if (!cancelled && sequence === storySequenceRef.current) {
+				if (!cancelled && !isStale(sequence)) {
 					applyStoryState(data);
 				}
 			})
 			.catch(() => {
-				if (!cancelled && sequence === storySequenceRef.current) {
+				if (!cancelled && !isStale(sequence)) {
 					setStoryState(null);
 				}
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, [applyStoryState]);
+	}, [applyStoryState, isStale, nextSequence]);
 
 	useEffect(() => {
 		if (!isGenerating) {
@@ -59,36 +59,31 @@ export function useStoryState({
 		}
 		let cancelled = false;
 		const intervalId = setInterval(() => {
-			storySequenceRef.current += 1;
-			const sequence = storySequenceRef.current;
+			const sequence = nextSequence();
 			fetchStory()
 				.then((data) => {
-					if (!cancelled && sequence === storySequenceRef.current) {
+					if (!cancelled && !isStale(sequence)) {
 						applyStoryState(data);
 					}
 				})
 				.catch(() => {
-					if (cancelled || sequence !== storySequenceRef.current) {
-						return;
-					}
 					// Keep polling; the next tick retries the fetch.
 				});
 		}, POLL_INTERVAL_MS);
 		return () => {
 			cancelled = true;
 			clearInterval(intervalId);
-			storySequenceRef.current += 1;
+			nextSequence();
 		};
-	}, [isGenerating, applyStoryState]);
+	}, [isGenerating, applyStoryState, isStale, nextSequence]);
 
 	const runStoryMutation = useCallback(
 		async (request: () => Promise<StoryStateResponse>) => {
-			storySequenceRef.current += 1;
-			const sequence = storySequenceRef.current;
+			const sequence = nextSequence();
 			setPendingCount((count) => count + 1);
 			try {
 				const data = await request();
-				if (sequence === storySequenceRef.current) {
+				if (!isStale(sequence)) {
 					applyStoryState(data);
 				}
 			} catch {
@@ -97,7 +92,7 @@ export function useStoryState({
 				setPendingCount((count) => count - 1);
 			}
 		},
-		[applyStoryState],
+		[applyStoryState, isStale, nextSequence],
 	);
 
 	return { storyState, pendingCount, buttonsDisabled, isGenerating, runStoryMutation };

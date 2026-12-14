@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import {
 	selectWord,
 	type SelectRequest,
@@ -7,6 +7,7 @@ import {
 	type StoryStateResponse,
 } from "../api";
 import type { WordSelection } from "../components/Reader";
+import { useSequenceGuard } from "./useSequenceGuard";
 
 interface UseWordSelectionOptions {
 	sentences: SentenceResponse[];
@@ -47,14 +48,14 @@ export function useWordSelection({
 	const [selected, setSelected] = useState<WordSelection | null>(null);
 	const [inspectorResult, setInspectorResult] = useState<SelectResponse | null>(null);
 	const [isLookingUp, setIsLookingUp] = useState(false);
-	const selectSequenceRef = useRef(0);
+	const { next: nextSequence, isStale } = useSequenceGuard();
 
 	const handleClearSelection = useCallback(() => {
-		selectSequenceRef.current += 1;
+		nextSequence();
 		setSelected(null);
 		setInspectorResult(null);
 		setIsLookingUp(false);
-	}, []);
+	}, [nextSequence]);
 
 	const [previousStoryState, setPreviousStoryState] = useState(storyState);
 	if (previousStoryState !== storyState) {
@@ -64,8 +65,7 @@ export function useWordSelection({
 
 	const handleSelect = useCallback(
 		(sentence: number, token: number) => {
-			selectSequenceRef.current += 1;
-			const sequence = selectSequenceRef.current;
+			const sequence = nextSequence();
 			setSelected({ sentence, token });
 			setIsLookingUp(true);
 			const storyId = storyState?.selected_story_id ?? null;
@@ -73,14 +73,14 @@ export function useWordSelection({
 				storyId !== null ? { sentence, token, story_id: storyId } : { sentence, token };
 			selectWord(request)
 				.then((result) => {
-					if (sequence !== selectSequenceRef.current) {
+					if (isStale(sequence)) {
 						return;
 					}
 					setInspectorResult(result);
 					setIsLookingUp(false);
 				})
 				.catch(() => {
-					if (sequence !== selectSequenceRef.current) {
+					if (isStale(sequence)) {
 						return;
 					}
 					setInspectorResult(
@@ -89,7 +89,7 @@ export function useWordSelection({
 					setIsLookingUp(false);
 				});
 		},
-		[sentences, storyState],
+		[sentences, storyState, isStale, nextSequence],
 	);
 
 	return { selected, inspectorResult, isLookingUp, handleSelect, handleClearSelection };

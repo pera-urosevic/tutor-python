@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { checkTranslation, type TranslationFeedbackResponse } from "../api";
+import { useSequenceGuard } from "../hooks/useSequenceGuard";
 
 interface TranslationPracticeProps {
 	storyId: number | null;
@@ -11,39 +12,41 @@ export default function TranslationPractice({ storyId, disabled }: TranslationPr
 	const [feedback, setFeedback] = useState<TranslationFeedbackResponse | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [isChecking, setIsChecking] = useState(false);
-	const sequenceRef = useRef(0);
+	const { next: nextSequence, isStale } = useSequenceGuard();
 
 	useEffect(() => {
-		sequenceRef.current += 1;
+		nextSequence();
 		setFeedback(null);
 		setError(null);
 		setIsChecking(false);
-	}, [storyId]);
+	}, [storyId, nextSequence]);
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		sequenceRef.current += 1;
-		const sequence = sequenceRef.current;
+		const sequence = nextSequence();
 		setFeedback(null);
 		setError(null);
 		setIsChecking(true);
 		const request = storyId === null ? { translation } : { translation, story_id: storyId };
 		checkTranslation(request)
 			.then((result) => {
-				if (sequence !== sequenceRef.current) {
+				if (isStale(sequence)) {
 					return;
 				}
 				setFeedback(result.feedback);
 				setError(result.error);
 			})
 			.catch(() => {
-				if (sequence !== sequenceRef.current) {
+				if (isStale(sequence)) {
 					return;
 				}
 				setError("Could not check this translation.");
 			})
 			.finally(() => {
-				if (sequence === sequenceRef.current) {
+				// A newer check (or a story change) owns isChecking now. Only the
+				// latest sequence may clear it, otherwise a stale response would
+				// hide the loading state of the request still in flight.
+				if (!isStale(sequence)) {
 					setIsChecking(false);
 				}
 			});
