@@ -2,85 +2,16 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type { SelectRequest, SelectResponse, StoryStateResponse } from "./api";
-
-const readyState: StoryStateResponse = {
-	state: "ready",
-	direction: "ltr",
-	target_lang: "fr",
-	native_lang: "en",
-	selected_story_id: 1,
-	stories: [{ id: 1, title: "Test story", created_at: "2026-12-13T00:00:00" }],
-	story: {
-		id: 1,
-		title: "Test story",
-		target_lang: "fr",
-		native_lang: "en",
-		sentences: [
-			{ index: 0, text: "Bonjour monde.", tokens: ["Bonjour", "monde", "."] },
-			{ index: 1, text: "Au revoir.", tokens: ["Au", "revoir", "."] },
-		],
-	},
-	upload_error: null,
-};
-
-const generatingState: StoryStateResponse = {
-	...readyState,
-	state: "generating",
-	selected_story_id: null,
-	stories: [],
-	story: null,
-};
-
-const errorState: StoryStateResponse = {
-	...readyState,
-	state: "error",
-	selected_story_id: null,
-	stories: [],
-	story: null,
-};
-
-interface FetchResponse {
-	ok: boolean;
-	status: number;
-	json: () => Promise<unknown>;
-}
-
-interface Deferred<T> {
-	promise: Promise<T>;
-	resolve: (value: T) => void;
-}
-
-function deferred<T>(): Deferred<T> {
-	let resolve!: (value: T) => void;
-	const promise = new Promise<T>((resolvePromise) => {
-		resolve = resolvePromise;
-	});
-	return { promise, resolve };
-}
-
-function okResponse(payload: unknown): FetchResponse {
-	return { ok: true, status: 200, json: async () => payload };
-}
-
-function selectResponse(overrides: Partial<SelectResponse> = {}): SelectResponse {
-	return {
-		idle_text: "Select a word",
-		gloss: {
-			surface: "monde",
-			lemma: "monde",
-			translation: "world",
-			pos: "noun",
-			pronunciation: null,
-		},
-		error: null,
-		word_text: "monde",
-		sentence_text: "Bonjour monde.",
-		lookup_link: "https://example.test/lookup/monde",
-		sentence_lookup_link: "https://example.test/lookup/Bonjour%20monde.",
-		direction: "ltr",
-		...overrides,
-	};
-}
+import {
+	deferred,
+	errorState,
+	generatingState,
+	okResponse,
+	readyState,
+	selectResponse,
+	type Deferred,
+	type FetchResponse,
+} from "./test/fixtures";
 
 function tokenText(sentence: number, token: number): string {
 	return readyState.story?.sentences[sentence]?.tokens[token] ?? "";
