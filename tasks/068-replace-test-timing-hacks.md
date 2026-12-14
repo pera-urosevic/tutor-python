@@ -1,4 +1,4 @@
-# Replace test timing hacks
+# Replace test timing hacks [DONE]
 
 ## Description
 
@@ -15,10 +15,10 @@ the fake-timer polling assertions deterministic.
 
 ## Checklist
 
-- [ ] Replace `flushAsync` with `waitFor` or `findBy*` queries (check: the helper is deleted and no test loops over `await Promise.resolve()`)
-- [ ] Replace the microtask loop in `advanceTimers` with `vi.advanceTimersByTimeAsync` inside `act`, followed by `waitFor` on the expected UI (check: polling tests keep fake timers and assert the same fetch call counts)
-- [ ] Keep stale-response tests deterministic by resolving the deferred promise and awaiting the resulting UI (check: no arbitrary tick counts remain)
-- [ ] Run the frontend tests (check: the full suite passes)
+- [x] Replace `flushAsync` with `waitFor` or `findBy*` queries (check: the helper is deleted and no test loops over `await Promise.resolve()`)
+- [x] Replace the microtask loop in `advanceTimers` with `vi.advanceTimersByTimeAsync` inside `act`, followed by `waitFor` on the expected UI (check: polling tests keep fake timers and assert the same fetch call counts)
+- [x] Keep stale-response tests deterministic by resolving the deferred promise and awaiting the resulting UI (check: no arbitrary tick counts remain)
+- [x] Run the frontend tests (check: the full suite passes)
 
 ## Verification
 
@@ -33,3 +33,12 @@ the fake-timer polling assertions deterministic.
   and stale lookup ordering tests must still assert call counts.
 - If a wait is genuinely racy under fake timers, prefer `waitFor` with an
   explicit timeout over a fixed number of promise ticks.
+- Deleted `flushAsync` from all three test files. `StoryHeader` and
+  `TranslationPractice` now use `waitFor`; the fake-timer `App` tests use
+  `advanceTimers(0)` after resolving a deferred, because `waitFor` cannot poll
+  while Vitest fake timers own `setTimeout`/`setInterval`. `advanceTimers` is now
+  just `act(vi.advanceTimersByTimeAsync(ms))`, whose async tick awaits a real
+  macrotask and drains all pending promises; no promise-tick loops remain. Also
+  stabilized the pre-existing flaky "clears feedback…" assertion with `waitFor`.
+  Ran `pnpm -C frontend run typecheck && pnpm -C frontend run test` → exit 0
+  (62 tests, repeated 6× green).

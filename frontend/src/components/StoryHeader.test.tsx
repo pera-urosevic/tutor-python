@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import {
@@ -18,14 +18,6 @@ function stubFetch(handler: FetchHandler) {
 	const fetchMock = vi.fn(handler);
 	vi.stubGlobal("fetch", fetchMock);
 	return fetchMock;
-}
-
-async function flushAsync(): Promise<void> {
-	await act(async () => {
-		for (let index = 0; index < 10; index += 1) {
-			await Promise.resolve();
-		}
-	});
 }
 
 describe("StoryHeader", () => {
@@ -116,7 +108,9 @@ describe("StoryHeader", () => {
 
 		fireEvent.change(topicInput as Element, { target: { value: "second topic" } });
 		fireEvent.submit(container.querySelector(".new-story-form") as Element);
-		await flushAsync();
+		await waitFor(() => {
+			expect(regenerateBodies).toHaveLength(2);
+		});
 		expect(regenerateBodies).toEqual([
 			{ topic: "space opera" },
 			{ topic: "second topic" },
@@ -155,8 +149,9 @@ describe("StoryHeader", () => {
 
 		fireEvent.change(fileInput as Element, { target: { files: [file] } });
 		fireEvent.submit(container.querySelector(".upload-story-form") as Element);
-		await flushAsync();
-		expect(uploadInits).toHaveLength(2);
+		await waitFor(() => {
+			expect(uploadInits).toHaveLength(2);
+		});
 	});
 
 	it("renders upload_error as the standalone alert when there is no story", async () => {
@@ -261,9 +256,10 @@ describe("StoryHeader", () => {
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByRole("button", { name: "Remove" }));
-		await flushAsync();
+		await waitFor(() => {
+			expect(confirmSpy).toHaveBeenCalledWith("Remove this story?");
+		});
 
-		expect(confirmSpy).toHaveBeenCalledWith("Remove this story?");
 		expect(deleteBodies).toEqual([]);
 		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
 	});
@@ -317,9 +313,10 @@ describe("StoryHeader", () => {
 			target: { files: [file] },
 		});
 		fireEvent.submit(container.querySelector(".upload-story-form") as Element);
-		await flushAsync();
+		await waitFor(() => {
+			expect(screen.getByRole("button", { name: "New story" })).toBeDisabled();
+		});
 
-		expect(screen.getByRole("button", { name: "New story" })).toBeDisabled();
 		expect(screen.getByRole("button", { name: "Upload story" })).toBeDisabled();
 		expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
 		expect(container.querySelector("#story-topic")).not.toBeDisabled();
@@ -330,10 +327,11 @@ describe("StoryHeader", () => {
 		expect(container.querySelector("#word-0-1")).toHaveClass("selected");
 
 		pendingUpload.resolve(okResponse({ ...readyState, selected_story_id: null }));
-		await flushAsync();
+		await waitFor(() => {
+			expect(screen.getByRole("button", { name: "New story" })).not.toBeDisabled();
+		});
 
 		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "New story" })).not.toBeDisabled();
 		expect(screen.getByRole("button", { name: "Upload story" })).not.toBeDisabled();
 		expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
 		expect(screen.getByRole("option", { name: "Select a story…" })).toBeDisabled();

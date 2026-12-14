@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import {
@@ -19,14 +19,6 @@ function stubFetch(handler: FetchHandler) {
 	const fetchMock = vi.fn(handler);
 	vi.stubGlobal("fetch", fetchMock);
 	return fetchMock;
-}
-
-async function flushAsync(): Promise<void> {
-	await act(async () => {
-		for (let index = 0; index < 10; index += 1) {
-			await Promise.resolve();
-		}
-	});
 }
 
 describe("TranslationPractice", () => {
@@ -190,7 +182,9 @@ describe("TranslationPractice", () => {
 			target: { value: "Bonjour." },
 		});
 		fireEvent.submit(container.querySelector(".translation-form") as Element);
-		await flushAsync();
+		await waitFor(() => {
+			expect(container.querySelector("#translation-feedback")).toHaveClass("loading");
+		});
 
 		const feedback = container.querySelector("#translation-feedback");
 		expect(feedback).toHaveClass("translation-feedback", "loading");
@@ -227,8 +221,10 @@ describe("TranslationPractice", () => {
 		fireEvent.change(screen.getByLabelText("Saved stories"), { target: { value: "2" } });
 
 		expect(await screen.findByRole("heading", { name: "Second story" })).toBeInTheDocument();
-		expect(screen.queryByText("Good translation.")).not.toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Check" })).not.toBeDisabled();
+		await waitFor(() => {
+			expect(screen.queryByText("Good translation.")).not.toBeInTheDocument();
+			expect(screen.getByRole("button", { name: "Check" })).not.toBeDisabled();
+		});
 		expect(container.querySelector("#translation-input")).toHaveValue("Bonjour.");
 	});
 });

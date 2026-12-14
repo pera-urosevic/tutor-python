@@ -386,9 +386,12 @@ describe("App", () => {
 				}),
 			),
 		);
+		// One macrotask boundary drains every pending promise, so the stale
+		// response has been handled by the time we assert it changed nothing.
 		await act(async () => {
-			await Promise.resolve();
-			await Promise.resolve();
+			await new Promise((resolve) => {
+				setTimeout(resolve, 0);
+			});
 		});
 
 		expect(screen.getByText("second")).toBeInTheDocument();
