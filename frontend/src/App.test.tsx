@@ -298,7 +298,7 @@ describe("App", () => {
 		const { container } = render(<App />);
 		await screen.findByRole("heading", { name: "Test story" });
 
-		expect(container.querySelector("#word-0-1")).toHaveAttribute("data-story", "");
+		expect(container.querySelector("#word-0-1")).not.toHaveAttribute("data-story");
 
 		fireEvent.click(screen.getByText("monde"));
 		expect(await screen.findByText("world")).toBeInTheDocument();
