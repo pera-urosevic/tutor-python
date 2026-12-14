@@ -1,12 +1,18 @@
 import { useCallback, useMemo } from "react";
-import { deleteStory, fetchStory, regenerateStory, uploadStory } from "./api";
-import Inspector from "./components/Inspector";
-import Reader from "./components/Reader";
+import {
+	deleteStory,
+	fetchStory,
+	regenerateStory,
+	uploadStory,
+	type SentenceResponse,
+} from "./api";
+import StoryBody from "./components/StoryBody";
 import StoryHeader from "./components/StoryHeader";
-import TranslationPractice from "./components/TranslationPractice";
 import { useStoryState } from "./hooks/useStoryState";
 import { useWordNavigation } from "./hooks/useWordNavigation";
 import { useWordSelection } from "./hooks/useWordSelection";
+
+const EMPTY_SENTENCES: SentenceResponse[] = [];
 
 export default function App() {
 	const { storyState, pendingCount, buttonsDisabled, isGenerating, runStoryMutation } =
@@ -47,7 +53,7 @@ export default function App() {
 		[runStoryMutation],
 	);
 
-	const sentences = storyState?.story?.sentences ?? [];
+	const sentences = storyState?.story?.sentences ?? EMPTY_SENTENCES;
 	const words = useMemo(
 		() =>
 			sentences.flatMap((sentence) =>
@@ -85,56 +91,15 @@ export default function App() {
 				onRemoveStory={handleRemoveStory}
 			/>
 			<div id="story">
-				{storyState.upload_error !== null && storyState.story === null ? (
-					<div className="story-upload-error" role="alert">
-						<p className="upload-error-text">{storyState.upload_error}</p>
-					</div>
-				) : storyState.state === "generating" ? (
-					<div className="generating">
-						<p className="generating-text">Generating story...</p>
-					</div>
-				) : storyState.state === "error" ? (
-					<div className="story-error" role="alert">
-						<p className="story-error-text">Could not generate a story.</p>
-						<button
-							type="button"
-							className="story-retry"
-							disabled={buttonsDisabled}
-							onClick={() => {
-								void handleRetry();
-							}}
-						>
-							Try again
-						</button>
-					</div>
-				) : storyState.story !== null ? (
-					<>
-						{storyState.upload_error !== null ? (
-							<p className="upload-error" role="alert">
-								{storyState.upload_error}
-							</p>
-						) : null}
-						<h1 className="story-title" dir={storyState.direction}>
-							{storyState.story.title}
-						</h1>
-						<div className="layout">
-							<Reader
-								sentences={sentences}
-								direction={storyState.direction}
-								storyId={storyState.selected_story_id}
-								selected={selected}
-								onSelect={handleSelect}
-							/>
-							<Inspector result={inspectorResult} loading={isLookingUp} />
-						</div>
-						<TranslationPractice
-							storyId={storyState.selected_story_id}
-							disabled={buttonsDisabled}
-						/>
-					</>
-				) : (
-					<p>{storyState.state}</p>
-				)}
+				<StoryBody
+					storyState={storyState}
+					buttonsDisabled={buttonsDisabled}
+					onRetry={handleRetry}
+					selected={selected}
+					onSelect={handleSelect}
+					inspectorResult={inspectorResult}
+					isLookingUp={isLookingUp}
+				/>
 			</div>
 		</main>
 	);
