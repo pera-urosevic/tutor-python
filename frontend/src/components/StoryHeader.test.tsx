@@ -1,75 +1,28 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import App from "../App";
-import {
-	deferred,
-	generatingState,
-	okResponse,
-	readyState,
-	secondState,
-	selectResponse,
-	type FetchResponse,
-} from "../test/fixtures";
-import { formatStoryDate } from "./StoryHeader";
+import { readyState } from "../test/fixtures";
+import StoryHeader, { formatStoryDate } from "./StoryHeader";
 
-type FetchHandler = (url: unknown, init?: RequestInit) => Promise<FetchResponse>;
-
-function stubFetch(handler: FetchHandler) {
-	const fetchMock = vi.fn(handler);
-	vi.stubGlobal("fetch", fetchMock);
-	return fetchMock;
+function renderHeader(overrides: Partial<Parameters<typeof StoryHeader>[0]> = {}) {
+	const props = {
+		targetLang: "fr",
+		nativeLang: "en",
+		stories: readyState.stories,
+		selectedStoryId: 1 as number | null,
+		buttonsDisabled: false,
+		onNewStory: vi.fn(),
+		onUploadStory: vi.fn(),
+		onSelectStory: vi.fn(),
+		onRemoveStory: vi.fn(),
+		...overrides,
+	};
+	return { ...render(<StoryHeader {...props} />), props };
 }
 
 describe("StoryHeader", () => {
 	afterEach(() => {
 		cleanup();
 		vi.restoreAllMocks();
-		vi.unstubAllGlobals();
-	});
-
-	it("renders the masthead tagline and the story languages when a story is present", async () => {
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse({
-					...readyState,
-					target_lang: "de",
-					native_lang: "it",
-				});
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-
-		await screen.findByRole("heading", { name: "Test story" });
-
-		expect(container.querySelector(".masthead")).toBeInTheDocument();
-		expect(container.querySelector(".tagline")).toHaveTextContent(
-			"Read a story in your target language, one word at a time.",
-		);
-		expect(container.querySelector(".languages")).toHaveTextContent("fr ⇒ en");
-		expect(container.querySelector(".languages")).not.toHaveTextContent("de");
-	});
-
-	it("uses the top-level languages before a story exists and renders no picker without stories", async () => {
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse({
-					...generatingState,
-					target_lang: "de",
-					native_lang: "it",
-					stories: [],
-				});
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-
-		expect(await screen.findByText("de ⇒ it")).toBeInTheDocument();
-		expect(container.querySelector("#story-picker")).not.toBeInTheDocument();
-		expect(screen.queryByLabelText("Saved stories")).not.toBeInTheDocument();
-		expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "New story" })).toBeDisabled();
-		expect(screen.getByRole("button", { name: "Upload story" })).toBeDisabled();
 	});
 
 	it("formats story dates with a fixed locale and time zone", () => {
@@ -77,147 +30,53 @@ describe("StoryHeader", () => {
 		expect(formatStoryDate("2026-12-14T09:30:00Z")).toBe("Dec 14, 2026, 9:30 AM");
 	});
 
-	it("posts the typed topic on new-story submit and shows the generating state", async () => {
-		const regenerateBodies: unknown[] = [];
-		const fetchMock = stubFetch(async (url, init) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			if (url === "/api/story/regenerate") {
-				regenerateBodies.push(JSON.parse(String(init?.body ?? "{}")) as unknown);
-				return okResponse(generatingState);
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
+	it("renders the tagline and languages from props without a picker when there are no stories", () => {
+		const { container } = renderHeader({ stories: [] });
 
-		const topicInput = container.querySelector("#story-topic");
-		expect(topicInput).toHaveAttribute("placeholder", "Describe a topic…");
-		fireEvent.change(topicInput as Element, { target: { value: "space opera" } });
-		fireEvent.submit(container.querySelector(".new-story-form") as Element);
-
-		expect(await screen.findByText("Generating story...")).toBeInTheDocument();
-		expect(regenerateBodies).toEqual([{ topic: "space opera" }]);
-		expect(topicInput).toHaveValue("");
-		expect(fetchMock).toHaveBeenCalledWith(
-			"/api/story/regenerate",
-			expect.objectContaining({ method: "POST", body: JSON.stringify({ topic: "space opera" }) }),
+		expect(container.querySelector(".tagline")).toHaveTextContent(
+			"Read a story in your target language, one word at a time.",
 		);
-		expect(screen.getByRole("button", { name: "New story" })).toBeDisabled();
-
-		fireEvent.change(topicInput as Element, { target: { value: "second topic" } });
-		fireEvent.submit(container.querySelector(".new-story-form") as Element);
-		await waitFor(() => {
-			expect(regenerateBodies).toHaveLength(2);
-		});
-		expect(regenerateBodies).toEqual([
-			{ topic: "space opera" },
-			{ topic: "second topic" },
-		]);
+		expect(container.querySelector(".languages")).toHaveTextContent("fr ⇒ en");
+		expect(container.querySelector("#story-picker")).not.toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
 	});
 
-	it("submits the upload as multipart FormData with the story_file field", async () => {
-		const uploadInits: RequestInit[] = [];
-		const fetchMock = stubFetch(async (url, init) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			if (url === "/api/story/upload") {
-				uploadInits.push(init ?? {});
-				return okResponse(generatingState);
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
+	it("disables the story action buttons when buttonsDisabled is set", () => {
+		renderHeader({ buttonsDisabled: true });
 
-		const fileInput = container.querySelector("#story-file");
+		expect(screen.getByRole("button", { name: "New story" })).toBeDisabled();
+		expect(screen.getByRole("button", { name: "Upload story" })).toBeDisabled();
+	});
+
+	it("calls onNewStory with the typed topic and clears the input", () => {
+		const { container, props } = renderHeader();
+		const topicInput = container.querySelector("#story-topic") as HTMLInputElement;
+		expect(topicInput).toHaveAttribute("placeholder", "Describe a topic…");
+
+		fireEvent.change(topicInput, { target: { value: "space opera" } });
+		fireEvent.submit(container.querySelector(".new-story-form") as Element);
+
+		expect(props.onNewStory).toHaveBeenCalledWith("space opera");
+		expect(topicInput).toHaveValue("");
+	});
+
+	it("calls onUploadStory with the chosen file and clears the file input", () => {
+		const { container, props } = renderHeader();
+		const fileInput = container.querySelector("#story-file") as HTMLInputElement;
 		expect(fileInput).toHaveAttribute("accept", ".txt,text/plain");
 		const file = new File(["Bonjour monde."], "story.txt", { type: "text/plain" });
-		fireEvent.change(fileInput as Element, { target: { files: [file] } });
+
+		fireEvent.change(fileInput, { target: { files: [file] } });
 		fireEvent.submit(container.querySelector(".upload-story-form") as Element);
 
-		expect(await screen.findByText("Generating story...")).toBeInTheDocument();
-		expect(fetchMock).toHaveBeenCalledWith("/api/story/upload", expect.anything());
-		expect((fileInput as HTMLInputElement).value).toBe("");
-		const uploadInit = uploadInits[0];
-		expect(uploadInit?.method).toBe("POST");
-		expect(uploadInit?.headers).toBeUndefined();
-		expect(uploadInit?.body).toBeInstanceOf(FormData);
-		expect((uploadInit?.body as FormData).get("story_file")).toBe(file);
-
-		fireEvent.change(fileInput as Element, { target: { files: [file] } });
-		fireEvent.submit(container.querySelector(".upload-story-form") as Element);
-		await waitFor(() => {
-			expect(uploadInits).toHaveLength(2);
-		});
+		expect(props.onUploadStory).toHaveBeenCalledWith(file);
+		expect(fileInput.value).toBe("");
 	});
 
-	it("renders upload_error as the standalone alert when there is no story", async () => {
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse({
-					...readyState,
-					state: "ready",
-					selected_story_id: null,
-					story: null,
-					upload_error: "Could not read that file.",
-				});
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-
-		const alert = await screen.findByRole("alert");
-		expect(container.querySelector(".story-upload-error")).toBe(alert);
-		expect(alert).toBeInTheDocument();
-		expect(container.querySelector(".upload-error-text")).toHaveTextContent(
-			"Could not read that file.",
-		);
-		expect(container.querySelector(".upload-error")).not.toBeInTheDocument();
-		expect(container.querySelector("#story .story-upload-error")).toBeInTheDocument();
-		expect(screen.queryByRole("heading", { name: "Test story" })).not.toBeInTheDocument();
-	});
-
-	it("renders upload_error inline when there is a story", async () => {
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse({ ...readyState, upload_error: "Could not read that file." });
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-
-		await screen.findByRole("heading", { name: "Test story" });
-
-		const inline = container.querySelector(".upload-error");
-		expect(inline).toBeInTheDocument();
-		expect(inline).toHaveAttribute("role", "alert");
-		expect(inline).toHaveTextContent("Could not read that file.");
-		expect(container.querySelector(".story-upload-error")).not.toBeInTheDocument();
-		const heading = container.querySelector(".story-title");
-		expect(
-			(inline?.compareDocumentPosition(heading as Node) ?? 0) &
-				Node.DOCUMENT_POSITION_FOLLOWING,
-		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-	});
-
-	it("formats picker options, shows the disabled placeholder, and fetches the chosen story", async () => {
-		const fetchMock = stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse({ ...readyState, selected_story_id: null });
-			}
-			if (url === "/api/story?story_id=2") {
-				return okResponse(secondState);
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
-
+	it("formats the picker options, shows the placeholder, and reports the chosen story", () => {
+		const { props } = renderHeader({ selectedStoryId: null });
 		const select = screen.getByLabelText("Saved stories");
-		expect(container.querySelector("#story-picker")).toBeInTheDocument();
+
 		expect(select).toHaveClass("story-select");
 		expect(select).toHaveValue("");
 		const placeholder = screen.getByRole("option", { name: "Select a story…" });
@@ -233,107 +92,21 @@ describe("StoryHeader", () => {
 
 		fireEvent.change(select, { target: { value: "2" } });
 
-		expect(await screen.findByRole("heading", { name: "Second story" })).toBeInTheDocument();
-		expect(fetchMock).toHaveBeenCalledWith("/api/story?story_id=2");
-		expect(select).toHaveValue("2");
-		expect(screen.getByRole("button", { name: "Remove" })).not.toBeDisabled();
+		expect(props.onSelectStory).toHaveBeenCalledWith(2);
 	});
 
-	it("sends nothing when the Remove confirm is cancelled", async () => {
+	it("asks for confirmation before removing the selected story", () => {
 		const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
-		const deleteBodies: unknown[] = [];
-		stubFetch(async (url, init) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			if (url === "/api/story/delete") {
-				deleteBodies.push(JSON.parse(String(init?.body ?? "{}")) as unknown);
-				return okResponse(secondState);
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
+		const { props } = renderHeader();
+		const removeButton = screen.getByRole("button", { name: "Remove" });
+		expect(removeButton).not.toBeDisabled();
 
-		fireEvent.click(screen.getByRole("button", { name: "Remove" }));
-		await waitFor(() => {
-			expect(confirmSpy).toHaveBeenCalledWith("Remove this story?");
-		});
-
-		expect(deleteBodies).toEqual([]);
-		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
-	});
-
-	it("deletes on confirming Remove and shows the newest remaining story", async () => {
-		const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
-		const deleteBodies: unknown[] = [];
-		const fetchMock = stubFetch(async (url, init) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			if (url === "/api/story/delete") {
-				deleteBodies.push(JSON.parse(String(init?.body ?? "{}")) as unknown);
-				return okResponse(secondState);
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
-
-		fireEvent.click(screen.getByRole("button", { name: "Remove" }));
-
-		expect(await screen.findByRole("heading", { name: "Second story" })).toBeInTheDocument();
+		fireEvent.click(removeButton);
 		expect(confirmSpy).toHaveBeenCalledWith("Remove this story?");
-		expect(deleteBodies).toEqual([{ story_id: 1 }]);
-		expect(fetchMock).toHaveBeenCalledWith(
-			"/api/story/delete",
-			expect.objectContaining({ method: "POST", body: JSON.stringify({ story_id: 1 }) }),
-		);
-	});
+		expect(props.onRemoveStory).not.toHaveBeenCalled();
 
-	it("disables every button during a pending upload, then restores them except Remove with no selection", async () => {
-		const pendingUpload = deferred<FetchResponse>();
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			if (url === "/api/story/upload") {
-				return pendingUpload.promise;
-			}
-			if (url === "/api/select") {
-				return okResponse(selectResponse());
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
-
-		const file = new File(["Bonjour monde."], "story.txt", { type: "text/plain" });
-		fireEvent.change(container.querySelector("#story-file") as Element, {
-			target: { files: [file] },
-		});
-		fireEvent.submit(container.querySelector(".upload-story-form") as Element);
-		await waitFor(() => {
-			expect(screen.getByRole("button", { name: "New story" })).toBeDisabled();
-		});
-
-		expect(screen.getByRole("button", { name: "Upload story" })).toBeDisabled();
-		expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
-		expect(container.querySelector("#story-topic")).not.toBeDisabled();
-		expect(container.querySelector("#story-file")).not.toBeDisabled();
-		expect(screen.getByLabelText("Saved stories")).not.toBeDisabled();
-
-		fireEvent.click(screen.getByText("monde"));
-		expect(container.querySelector("#word-0-1")).toHaveClass("selected");
-
-		pendingUpload.resolve(okResponse({ ...readyState, selected_story_id: null }));
-		await waitFor(() => {
-			expect(screen.getByRole("button", { name: "New story" })).not.toBeDisabled();
-		});
-
-		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Upload story" })).not.toBeDisabled();
-		expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
-		expect(screen.getByRole("option", { name: "Select a story…" })).toBeDisabled();
+		confirmSpy.mockReturnValue(true);
+		fireEvent.click(removeButton);
+		expect(props.onRemoveStory).toHaveBeenCalledWith(1);
 	});
 });

@@ -1,99 +1,55 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import App from "../App";
-import {
-	correctionResponse,
-	deferred,
-	errorState,
-	feedbackResponse,
-	generatingState,
-	okResponse,
-	readyState,
-	secondState,
-	type FetchResponse,
-} from "../test/fixtures";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { checkTranslation, type TranslationCheckResponse } from "../api";
+import { correctionResponse, deferred, feedbackResponse } from "../test/fixtures";
+import TranslationPractice from "./TranslationPractice";
 
-type FetchHandler = (url: unknown, init?: RequestInit) => Promise<FetchResponse>;
+vi.mock("../api", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../api")>();
+	return { ...actual, checkTranslation: vi.fn() };
+});
 
-function stubFetch(handler: FetchHandler) {
-	const fetchMock = vi.fn(handler);
-	vi.stubGlobal("fetch", fetchMock);
-	return fetchMock;
+const checkTranslationMock = vi.mocked(checkTranslation);
+
+function renderPractice(storyId: number | null = 1, disabled = false) {
+	return render(<TranslationPractice storyId={storyId} disabled={disabled} />);
 }
 
 describe("TranslationPractice", () => {
-	afterEach(() => {
-		cleanup();
-		vi.unstubAllGlobals();
+	beforeEach(() => {
+		checkTranslationMock.mockReset();
 	});
 
-	it("renders the practice form only for a ready story", async () => {
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const ready = render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
+	afterEach(() => {
+		cleanup();
+	});
 
-		const practice = ready.container.querySelector(".translation-practice");
-		expect(practice).toBeInTheDocument();
-		expect(practice?.querySelector(".translation-form")).toBeInTheDocument();
-		const textarea = ready.container.querySelector("#translation-input");
+	it("renders the form and disables Check when disabled", () => {
+		const { container } = renderPractice(1, true);
+		const textarea = container.querySelector("#translation-input");
+
 		expect(textarea).toHaveAttribute("rows", "6");
 		expect(textarea).toHaveAttribute("dir", "auto");
 		expect(textarea).toHaveAttribute("placeholder", "Type your translation here…");
 		const button = screen.getByRole("button", { name: "Check" });
 		expect(button).toHaveAttribute("type", "submit");
-		expect(button).not.toBeDisabled();
-		ready.unmount();
-
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse(generatingState);
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const generating = render(<App />);
-		expect(await screen.findByText("Generating story...")).toBeInTheDocument();
-		expect(generating.container.querySelector(".translation-practice")).not.toBeInTheDocument();
-		generating.unmount();
-
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse(errorState);
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const error = render(<App />);
-		expect(await screen.findByText("Could not generate a story.")).toBeInTheDocument();
-		expect(error.container.querySelector(".translation-practice")).not.toBeInTheDocument();
+		expect(button).toBeDisabled();
 	});
 
 	it("posts the translation with the story id, keeps the text, and clears the old verdict while pending", async () => {
-		const pending = deferred<FetchResponse>();
-		const requests: Array<Record<string, unknown>> = [];
-		stubFetch(async (url, init) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			if (url === "/api/translation/check") {
-				requests.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-				return requests.length === 1 ? okResponse(feedbackResponse) : pending.promise;
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
-
+		const pending = deferred<TranslationCheckResponse>();
+		checkTranslationMock.mockResolvedValueOnce(feedbackResponse).mockReturnValueOnce(pending.promise);
+		const { container } = renderPractice();
 		const textarea = container.querySelector("#translation-input") as HTMLTextAreaElement;
 		const form = container.querySelector(".translation-form") as HTMLFormElement;
 
 		fireEvent.change(textarea, { target: { value: "Bonjour le monde." } });
 		fireEvent.submit(form);
 		expect(await screen.findByText("Good translation.")).toBeInTheDocument();
-		expect(requests).toEqual([{ translation: "Bonjour le monde.", story_id: 1 }]);
+		expect(checkTranslationMock).toHaveBeenLastCalledWith({
+			translation: "Bonjour le monde.",
+			story_id: 1,
+		});
 
 		fireEvent.change(textarea, { target: { value: "Bonjour le monde!" } });
 		fireEvent.submit(form);
@@ -101,32 +57,20 @@ describe("TranslationPractice", () => {
 		expect(screen.queryByText("Good translation.")).not.toBeInTheDocument();
 		expect(textarea).toHaveValue("Bonjour le monde!");
 		expect(container.querySelector("#translation-feedback")).toHaveClass("loading");
-		expect(requests[1]).toEqual({ translation: "Bonjour le monde!", story_id: 1 });
+		expect(checkTranslationMock).toHaveBeenLastCalledWith({
+			translation: "Bonjour le monde!",
+			story_id: 1,
+		});
 
-		pending.resolve(okResponse(feedbackResponse));
+		pending.resolve(feedbackResponse);
 		expect(await screen.findByText("Good translation.")).toBeInTheDocument();
 	});
 
 	it("renders an error response as an alert and a verdict with the correction classes", async () => {
-		const responses = [
-			okResponse({ feedback: null, error: "Type a translation first." }),
-			okResponse(correctionResponse),
-		];
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			if (url === "/api/translation/check") {
-				const next = responses.shift();
-				if (next === undefined) {
-					throw new Error("Unexpected translation check");
-				}
-				return next;
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
+		checkTranslationMock
+			.mockResolvedValueOnce({ feedback: null, error: "Type a translation first." })
+			.mockResolvedValueOnce(correctionResponse);
+		const { container } = renderPractice();
 		const form = container.querySelector(".translation-form") as HTMLFormElement;
 
 		fireEvent.submit(form);
@@ -165,18 +109,10 @@ describe("TranslationPractice", () => {
 	});
 
 	it("applies the loading class while the check is pending and removes it with the result", async () => {
-		const pending = deferred<FetchResponse>();
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			if (url === "/api/translation/check") {
-				return pending.promise;
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
+		const pending = deferred<TranslationCheckResponse>();
+		checkTranslationMock.mockReturnValueOnce(pending.promise);
+		const { container } = renderPractice();
+		const button = screen.getByRole("button", { name: "Check" });
 
 		fireEvent.change(container.querySelector("#translation-input") as Element, {
 			target: { value: "Bonjour." },
@@ -185,46 +121,43 @@ describe("TranslationPractice", () => {
 		await waitFor(() => {
 			expect(container.querySelector("#translation-feedback")).toHaveClass("loading");
 		});
+		expect(button).toBeDisabled();
 
-		const feedback = container.querySelector("#translation-feedback");
-		expect(feedback).toHaveClass("translation-feedback", "loading");
-		expect(screen.getByRole("button", { name: "Check" })).toBeDisabled();
-
-		pending.resolve(okResponse(feedbackResponse));
+		pending.resolve(feedbackResponse);
 		expect(await screen.findByText("Good translation.")).toBeInTheDocument();
-		expect(feedback).not.toHaveClass("loading");
-		expect(screen.getByRole("button", { name: "Check" })).not.toBeDisabled();
+		expect(container.querySelector("#translation-feedback")).not.toHaveClass("loading");
+		expect(button).not.toBeDisabled();
 	});
 
-	it("clears feedback and re-enables Check when the selected story changes", async () => {
-		stubFetch(async (url) => {
-			if (url === "/api/story") {
-				return okResponse(readyState);
-			}
-			if (url === "/api/story?story_id=2") {
-				return okResponse(secondState);
-			}
-			if (url === "/api/translation/check") {
-				return okResponse(feedbackResponse);
-			}
-			throw new Error(`Unexpected fetch: ${String(url)}`);
-		});
-		const { container } = render(<App />);
-		await screen.findByRole("heading", { name: "Test story" });
-
+	it("clears feedback and re-enables Check when the story id changes", async () => {
+		checkTranslationMock.mockResolvedValue(feedbackResponse);
+		const { container, rerender } = renderPractice(1);
 		fireEvent.change(container.querySelector("#translation-input") as Element, {
 			target: { value: "Bonjour." },
 		});
 		fireEvent.submit(container.querySelector(".translation-form") as Element);
 		expect(await screen.findByText("Good translation.")).toBeInTheDocument();
 
-		fireEvent.change(screen.getByLabelText("Saved stories"), { target: { value: "2" } });
+		rerender(<TranslationPractice storyId={2} disabled={false} />);
 
-		expect(await screen.findByRole("heading", { name: "Second story" })).toBeInTheDocument();
 		await waitFor(() => {
 			expect(screen.queryByText("Good translation.")).not.toBeInTheDocument();
-			expect(screen.getByRole("button", { name: "Check" })).not.toBeDisabled();
 		});
+		expect(screen.getByRole("button", { name: "Check" })).not.toBeDisabled();
 		expect(container.querySelector("#translation-input")).toHaveValue("Bonjour.");
+	});
+
+	it("omits the story id when there is no selected story", async () => {
+		checkTranslationMock.mockResolvedValue(feedbackResponse);
+		const { container } = renderPractice(null);
+
+		fireEvent.change(container.querySelector("#translation-input") as Element, {
+			target: { value: "Bonjour." },
+		});
+		fireEvent.submit(container.querySelector(".translation-form") as Element);
+
+		await waitFor(() => {
+			expect(checkTranslationMock).toHaveBeenCalledWith({ translation: "Bonjour." });
+		});
 	});
 });
