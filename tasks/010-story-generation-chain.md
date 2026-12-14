@@ -20,18 +20,18 @@ Add `generate_story(settings, topic=None)` to `app/chains.py`: build a prompt fo
 
 - Command: `none`
 - Expect: `manual`
-- Manual: With a local OpenAI-compatible server running and `OPENAI_BASE_URL`/`OPENAI_API_KEY` set, call `generate_story(load_config())` and confirm it returns a title and non-empty sentences.
+- Manual: With a local OpenAI-compatible server running and `AI_API_URL`/`AI_API_KEY` set, call `generate_story(load_config())` and confirm it returns a title and non-empty sentences.
 
 ## Tests
 
 - File: `tests/test_chains.py`
 - Command: `uv run pytest tests/test_chains.py`
 - Cases:
-  - the rendered prompt includes the target language, native language, and topic
-  - structured output is bound to `StoryPayload`
-  - the validated `StoryPayload` is returned
-  - a dict result is validated into `StoryPayload`
-  - model exceptions propagate (the UI handles them later)
+   - the rendered prompt includes the target language, native language, and topic
+   - structured output is bound to `StoryPayload`
+   - the validated `StoryPayload` is returned
+   - a dict result is validated into `StoryPayload`
+   - model exceptions propagate (the UI handles them later)
 
 ## Notes
 

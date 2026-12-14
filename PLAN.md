@@ -3,7 +3,7 @@
 ## Core Stack
 
 - **Web UI:** **FastAPI** + **React** (Vite + TypeScript) — a JSON API under `/api` and a single-page React frontend built into `backend/web/static/react/`, with mouse and keyboard interaction in the browser. Sync routes run in FastAPI's threadpool so LLM work never blocks the event loop.
-- **LLM orchestration:** **LangChain** with Pydantic structured output. `with_structured_output(...)` on the chat model for plain chains; `create_agent(response_format=...)` if an agent is used. Local-first: the chat model points at a local OpenAI-compatible server via `langchain-openai`, configured with `OPENAI_BASE_URL` and `OPENAI_API_KEY`.
+- **LLM orchestration:** **LangChain** with Pydantic structured output. `with_structured_output(...)` on the chat model for plain chains; `create_agent(response_format=...)` if an agent is used. Local-first: the chat model points at a local OpenAI-compatible server via `langchain-openai`, configured with `AI_API_URL` and `AI_API_KEY`.
 - **Storage:** **SQLite** for stories and glosses.
 
 ---
@@ -97,7 +97,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - `level` is one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent` (default `intermediate`); it sets the difficulty of generated stories, and any other value raises `ValueError`.
 - `lookup_url` is a URL template for the inspector lookup links: `{word}` is replaced with the URL-encoded selected word (word heading) or the whole sentence (sentence link below the gloss details), and an empty value hides both links. It defaults to `https://translate.google.com/?text={word}`.
 - `~` is expanded in `db_path` after merging.
-- `chat_model` defaults to `gemma4`; `base_url` defaults to `OPENAI_BASE_URL`.
+- `chat_model` defaults to `gemma4`; `base_url` defaults to `AI_API_URL`.
 - Secrets (only if a hosted model is ever configured) come from environment variables and are never stored in the config file.
 
 ### 5. Error Handling

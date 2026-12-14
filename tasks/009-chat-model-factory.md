@@ -27,8 +27,8 @@ Add `build_chat_model(settings)` to `app/chains.py` returning a LangChain chat m
 - File: `tests/test_chains.py`
 - Command: `uv run pytest tests/test_chains.py`
 - Cases:
-  - `build_chat_model()` calls `init_chat_model()` with `settings.chat_model` and `base_url`
-  - constructing the model performs no server request (the provider is mocked)
+   - `build_chat_model()` calls `init_chat_model()` with `settings.chat_model` and `base_url`
+   - constructing the model performs no server request (the provider is mocked)
 
 ## Notes
 
@@ -36,4 +36,4 @@ Do not add retries or prompts here. `langchain-openai` is the default provider d
 
 - Item 1: created `app/chains.py` with `from langchain.chat_models import init_chat_model`. Verified with `uv run python -c "from app.chains import init_chat_model"` → exit 0. Note: `python3` from PATH lacks langchain, so the project `.venv` via `uv run` was used.
 - Item 2: added `build_chat_model(settings) -> BaseChatModel` in `app/chains.py` returning `init_chat_model(settings.chat_model, base_url=settings.base_url)`. Verified with `uv run python -c "from app.chains import build_chat_model; from app.config import load_config; print(type(build_chat_model(load_config())).__name__)"` → `ChatOpenAI`.
-- Item 3: confirmed no server contact by constructing with `OPENAI_BASE_URL=http://127.0.0.1:9/v1` (closed port) → still printed `ChatOpenAI`. Project checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright .` → all pass (0 errors, 0 warnings).
+- Item 3: confirmed no server contact by constructing with `AI_API_URL=http://127.0.0.1:9/v1` (closed port) → still printed `ChatOpenAI`. Project checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright .` → all pass (0 errors, 0 warnings).

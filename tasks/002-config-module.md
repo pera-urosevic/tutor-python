@@ -28,15 +28,15 @@ Add `app/config.py` with a `Settings` dataclass and a `load_config()` function t
 - File: `tests/test_config.py`
 - Command: `uv run pytest tests/test_config.py`
 - Cases:
-  - defaults load when no config file exists (`target_lang == "es"`, `chat_model == "openai:gemma4"`)
-  - TOML file values override defaults
-  - `TUTOR_*` environment variables override TOML values
-  - non-string TOML values are ignored
-  - `~` is expanded in `piper_model`, `db_path`, and `cache_dir`
+   - defaults load when no config file exists (`target_lang == "es"`, `chat_model == "openai:gemma4"`)
+   - TOML file values override defaults
+   - `TUTOR_*` environment variables override TOML values
+   - non-string TOML values are ignored
+   - `~` is expanded in `piper_model`, `db_path`, and `cache_dir`
 
 ## Notes
 
-Default `chat_model` to `openai:Gemma4` and read `base_url` from `OPENAI_BASE_URL` so the app is local-first. Do not read or store secrets in `Settings`; `OPENAI_API_KEY` is read from the environment. Run the project checks before completion.
+Default `chat_model` to `openai:Gemma4` and read `base_url` from `AI_API_URL` so the app is local-first. Do not read or store secrets in `Settings`; `AI_API_KEY` is read from the environment. Run the project checks before completion.
 
 Applied 2026-12-06: created `app/config.py` with the `Settings` dataclass (8 fields, defaults as briefed); `python3 -c "from app.config import Settings; s = Settings(); print(s.target_lang, s.db_path)"` → exit 0 (`es ~/.local/share/tutor/tutor.db`); `ruff check .` → passed; `ruff format --check .` → passed; `uvx pyright .` → 0 errors.
 
