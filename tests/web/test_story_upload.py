@@ -12,6 +12,7 @@ from backend.schemas import SentencePayload, StoryPayload, WordGloss
 from backend.web.app import create_app
 from backend.web.service import (
 	DEFAULT_UPLOAD_TITLE,
+	MAX_NEW_WORDS,
 	build_uploaded_story,
 	gloss_story,
 	split_sentences,
@@ -70,7 +71,7 @@ def test_build_uploaded_story_falls_back_to_default_title(tmp_path: Path) -> Non
 	assert payload.title == DEFAULT_UPLOAD_TITLE
 
 
-def test_gloss_story_glosses_every_word_once_per_sentence(
+def test_gloss_story_glosses_repeated_words_once(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 	settings = make_settings(tmp_path)
@@ -102,7 +103,6 @@ def test_gloss_story_glosses_every_word_once_per_sentence(
 	assert calls == [
 		("Hola hola mundo.", "Hola"),
 		("Hola hola mundo.", "mundo."),
-		("Hola otra vez.", "Hola"),
 		("Hola otra vez.", "otra"),
 		("Hola otra vez.", "vez."),
 	]
@@ -144,6 +144,29 @@ def test_gloss_story_reglosses_only_unmatched_tokens(
 		"fix",
 		"now.",
 	]
+
+
+def test_upload_over_word_cap_returns_413(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	settings = make_settings(tmp_path)
+	gloss_calls: list[str] = []
+
+	def counting_gloss(
+		_settings: Settings, _database: Database, _sentence: str, token: str
+	) -> WordGloss:
+		gloss_calls.append(token)
+		return WordGloss(surface=token, lemma=token, translation="x", pos="noun")
+
+	monkeypatch.setattr(chains, "lookup_gloss", counting_gloss)
+	text = " ".join(f"palabra{index}" for index in range(MAX_NEW_WORDS + 1))
+	with TestClient(create_app(settings)) as client:
+		response = client.post(
+			"/api/story/upload",
+			files={"story_file": ("grande.txt", text.encode(), "text/plain")},
+		)
+
+	assert response.status_code == 413
+	assert "limit" in response.json()["detail"]
+	assert gloss_calls == []
 
 
 def test_selecting_word_in_uploaded_story_needs_no_lazy_lookup(

@@ -18,6 +18,7 @@ UPLOAD_ERROR_TEXT = "Could not read that file."
 TRANSLATION_EMPTY_TEXT = "Type a translation first."
 TRANSLATION_ERROR_TEXT = "Could not check this translation."
 DEFAULT_UPLOAD_TITLE = "Uploaded story"
+MAX_NEW_WORDS = 100
 
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
 
@@ -141,17 +142,27 @@ def check_story_translation(
 	return chains.check_translation(settings, story, translation)
 
 
-def lookup_missing_gloss(settings: Settings, sentence: str, token: str) -> WordGloss | None:
-	database = Database(Path(settings.db_path))
-	try:
-		return chains.lookup_gloss(settings, database, sentence, token)
-	finally:
-		database.close()
+def lookup_missing_gloss(
+	settings: Settings, database: Database, sentence: str, token: str
+) -> WordGloss | None:
+	return chains.lookup_gloss(settings, database, sentence, token)
+
+
+def count_new_words(story: StoryPayload) -> int:
+	"""Count distinct normalized tokens that the payload has no gloss for."""
+	new_words: set[str] = set()
+	for sentence in story.sentences:
+		for token in tokenize(sentence.text):
+			surface = normalize(token)
+			if surface and resolve_gloss(sentence, token) is None:
+				new_words.add(surface)
+	return len(new_words)
 
 
 def gloss_story(settings: Settings, story: StoryPayload) -> StoryPayload:
 	"""Gloss every word of every sentence so reading needs no lazy lookup."""
 	processed: list[SentencePayload] = []
+	cached: dict[str, WordGloss] = {}
 	database = Database(Path(settings.db_path))
 	try:
 		for sentence in story.sentences:
@@ -161,9 +172,12 @@ def gloss_story(settings: Settings, story: StoryPayload) -> StoryPayload:
 				current = SentencePayload(text=sentence.text, glosses=glosses)
 				if not surface or resolve_gloss(current, token) is not None:
 					continue
-				gloss = chains.lookup_gloss(settings, database, sentence.text, token)
+				gloss = cached.get(surface)
 				if gloss is None:
-					continue
+					gloss = lookup_missing_gloss(settings, database, sentence.text, token)
+					if gloss is None:
+						continue
+					cached[surface] = gloss
 				glosses.append(
 					WordGloss(
 						surface=token,

@@ -1,4 +1,4 @@
-from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -17,9 +17,9 @@ def make_gloss() -> WordGloss:
 
 
 def test_lookup_missing_gloss_delegates_without_cache_access(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+	db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-	settings = Settings(db_path=str(tmp_path / "tutor.db"))
+	settings = Settings()
 	calls: list[tuple[str, str]] = []
 
 	def fake_lookup(
@@ -35,7 +35,24 @@ def test_lookup_missing_gloss_delegates_without_cache_access(
 	monkeypatch.setattr(Database, "get_gloss", fail_cache)
 	monkeypatch.setattr(Database, "put_gloss", fail_cache)
 
-	result = lookup_missing_gloss(settings, SENTENCE_TEXT, TOKEN)
+	result = lookup_missing_gloss(settings, db, SENTENCE_TEXT, TOKEN)
 
 	assert result == make_gloss()
 	assert calls == [(SENTENCE_TEXT, TOKEN)]
+
+
+def test_build_chat_model_is_reused_for_equal_settings(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	init = MagicMock()
+	monkeypatch.setattr(chains, "init_chat_model", init)
+
+	first = chains.build_chat_model(
+		Settings(chat_model="reuse-test", ai_url="http://127.0.0.1:9/v1", ai_key="secret")
+	)
+	second = chains.build_chat_model(
+		Settings(chat_model="reuse-test", ai_url="http://127.0.0.1:9/v1", ai_key="secret")
+	)
+
+	assert first is second
+	assert init.call_count == 1

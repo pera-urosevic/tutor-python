@@ -12,12 +12,14 @@ from backend.text import tokenize
 from backend.web.service import (
 	IDLE_TEXT,
 	LOOKUP_ERROR_TEXT,
+	MAX_NEW_WORDS,
 	TRANSLATION_EMPTY_TEXT,
 	TRANSLATION_ERROR_TEXT,
 	UPLOAD_ERROR_TEXT,
 	StoryGenerator,
 	build_uploaded_story,
 	check_story_translation,
+	count_new_words,
 	find_gloss,
 )
 
@@ -284,6 +286,12 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 				upload_error=UPLOAD_ERROR_TEXT,
 			)
 		payload = build_uploaded_story(settings, story_file.filename or "", text)
+		new_words = count_new_words(payload)
+		if new_words > MAX_NEW_WORDS:
+			raise HTTPException(
+				status_code=413,
+				detail=f"Story has {new_words} new words; the limit is {MAX_NEW_WORDS}.",
+			)
 		generator.start_glossing(payload)
 		return build_story_state(settings, generator, None, stories, None, state="generating")
 

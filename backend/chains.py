@@ -1,4 +1,5 @@
 import hashlib
+from functools import cache
 
 import langcodes
 from langchain.chat_models import init_chat_model
@@ -67,13 +68,19 @@ def language_name(code: str) -> str:
 		return code
 
 
-def build_chat_model(settings: Settings) -> BaseChatModel:
+@cache
+def _chat_model(chat_model: str, ai_url: str, ai_key: str) -> BaseChatModel:
 	return init_chat_model(
-		settings.chat_model,
+		chat_model,
 		model_provider="openai",
-		base_url=settings.ai_url,
-		api_key=settings.ai_key,
+		base_url=ai_url,
+		api_key=ai_key,
 	)
+
+
+def build_chat_model(settings: Settings) -> BaseChatModel:
+	"""Return one chat model per configuration, reused across calls."""
+	return _chat_model(settings.chat_model, settings.ai_url, settings.ai_key)
 
 
 def generate_story(settings: Settings, topic: str | None = None) -> StoryPayload:
