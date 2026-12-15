@@ -36,6 +36,17 @@ def test_normalized_surface_without_punctuation() -> None:
 	assert _gloss(surface="mundo").normalized_surface == "mundo"
 
 
+def test_normalized_surface_strips_unicode_punctuation() -> None:
+	assert _gloss(surface="¿Hola,").normalized_surface == "hola"
+	assert _gloss(surface="“Bien”").normalized_surface == "bien"
+	assert _gloss(surface="«Hola»").normalized_surface == "hola"
+	assert _gloss(surface="espera…").normalized_surface == "espera"
+
+
+def test_normalized_surface_applies_nfc() -> None:
+	assert _gloss(surface="nin\u0303o").normalized_surface == "niño"
+
+
 def test_sentence_payload_nests_glosses() -> None:
 	sentence = SentencePayload(text="Hola, mundo.", glosses=[_gloss(), _gloss(surface="mundo.")])
 	assert isinstance(sentence.glosses[0], WordGloss)

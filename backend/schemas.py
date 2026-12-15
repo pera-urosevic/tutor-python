@@ -1,6 +1,6 @@
-import string
-
 from pydantic import BaseModel
+
+from backend.text import strip_punctuation
 
 
 class WordGloss(BaseModel):
@@ -12,7 +12,7 @@ class WordGloss(BaseModel):
 
 	@property
 	def normalized_surface(self) -> str:
-		return self.surface.lower().strip(string.punctuation)
+		return strip_punctuation(self.surface.lower())
 
 
 class SentencePayload(BaseModel):
