@@ -10,8 +10,18 @@ from backend import chains
 from backend.config import Settings
 from backend.db import Database
 from backend.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.web.api import (
+	MAX_REQUEST_BODY_BYTES,
+	MAX_TOPIC_LENGTH,
+	MAX_TRANSLATION_LENGTH,
+	MAX_UPLOAD_SIZE_BYTES,
+	REQUEST_TOO_LARGE_TEXT,
+	UPLOAD_EMPTY_ERROR_TEXT,
+	UPLOAD_ENCODING_ERROR_TEXT,
+	UPLOAD_EXTENSION_ERROR_TEXT,
+)
 from backend.web.app import create_app
-from backend.web.service import GENERATION_RUNNING_TEXT, UPLOAD_ERROR_TEXT, StoryGenerator
+from backend.web.service import GENERATION_RUNNING_TEXT, StoryGenerator
 
 
 def make_story(title: str = "El zorro") -> StoryPayload:
@@ -146,6 +156,34 @@ def test_regenerate_without_body_uses_default(
 	finally:
 		release.set()
 	poll_for_title(client, "Nuevo")
+
+
+def test_regenerate_rejects_over_long_topic(tmp_path: Path) -> None:
+	client = make_client(tmp_path, [make_story("Viejo")])
+
+	response = client.post("/api/story/regenerate", json={"topic": "a" * (MAX_TOPIC_LENGTH + 1)})
+
+	assert response.status_code == 422
+
+
+def test_translation_check_rejects_over_long_translation(tmp_path: Path) -> None:
+	client = make_client(tmp_path, [make_story("Viejo")])
+
+	response = client.post(
+		"/api/translation/check",
+		json={"translation": "a" * (MAX_TRANSLATION_LENGTH + 1)},
+	)
+
+	assert response.status_code == 422
+
+
+def test_oversized_request_body_is_rejected(tmp_path: Path) -> None:
+	client = make_client(tmp_path, [make_story("Viejo")])
+
+	response = client.post("/api/story/regenerate", json={"topic": "a" * MAX_REQUEST_BODY_BYTES})
+
+	assert response.status_code == 413
+	assert response.json()["detail"] == REQUEST_TOO_LARGE_TEXT
 
 
 def test_start_reports_whether_a_generation_was_started(
@@ -288,7 +326,7 @@ def test_upload_exactly_at_size_limit_returns_generating(
 	monkeypatch.setattr(chains, "lookup_gloss", counting_gloss)
 	response = client.post(
 		"/api/story/upload",
-		files={"story_file": ("limite.txt", b"a" * (10 * 1024), "text/plain")},
+		files={"story_file": ("limite.txt", b"a" * MAX_UPLOAD_SIZE_BYTES, "text/plain")},
 	)
 
 	assert response.status_code == 200
@@ -297,21 +335,24 @@ def test_upload_exactly_at_size_limit_returns_generating(
 	assert payload["story"] is None
 	assert payload["upload_error"] is None
 	poll_for_title(client, "limite")
-	assert gloss_calls == ["a" * (10 * 1024)]
+	assert gloss_calls == ["a" * MAX_UPLOAD_SIZE_BYTES]
 
 
 @pytest.mark.parametrize(
-	("filename", "content"),
+	("filename", "content", "expected_error"),
 	[
-		("story.md", b"Hello there."),
-		("empty.txt", b""),
-		("blank.txt", b"   \n\t "),
-		("invalid.txt", b"\xff\xfe\xfa"),
-		("oversized.txt", b"a" * (10 * 1024 + 1)),
+		("story.md", b"Hello there.", UPLOAD_EXTENSION_ERROR_TEXT),
+		("empty.txt", b"", UPLOAD_EMPTY_ERROR_TEXT),
+		("blank.txt", b"   \n\t ", UPLOAD_EMPTY_ERROR_TEXT),
+		("invalid.txt", b"\xff\xfe\xfa", UPLOAD_ENCODING_ERROR_TEXT),
 	],
 )
 def test_upload_invalid_returns_upload_error_and_keeps_current_story(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, filename: str, content: bytes
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+	filename: str,
+	content: bytes,
+	expected_error: str,
 ) -> None:
 	client = make_client(tmp_path, [make_story("Viejo")])
 	seeded_ids = story_ids(tmp_path)
@@ -331,7 +372,7 @@ def test_upload_invalid_returns_upload_error_and_keeps_current_story(
 
 	assert response.status_code == 200
 	payload = response.json()
-	assert payload["upload_error"] == UPLOAD_ERROR_TEXT
+	assert payload["upload_error"] == expected_error
 	assert payload["state"] == "ready"
 	assert payload["story"]["id"] == seeded_ids[0]
 	assert payload["story"]["title"] == "Viejo"
@@ -361,7 +402,7 @@ def test_upload_invalid_without_story_returns_upload_error_and_no_story(
 
 	assert response.status_code == 200
 	payload = response.json()
-	assert payload["upload_error"] == UPLOAD_ERROR_TEXT
+	assert payload["upload_error"] == UPLOAD_EXTENSION_ERROR_TEXT
 	assert payload["state"] == "idle"
 	assert payload["story"] is None
 	assert payload["selected_story_id"] is None

@@ -118,6 +118,16 @@ def test_ai_key_is_read_from_environment_at_instantiation(
 	assert load_config().ai_key == "fresh-key"
 
 
+def test_ai_key_is_not_read_from_toml(monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.delenv("AI_API_KEY", raising=False)
+	_write_config('ai_key = "from-file"\n')
+	assert load_config().ai_key == ""
+
+
+def test_ai_key_is_hidden_from_repr() -> None:
+	assert "secret" not in repr(Settings(ai_key="secret"))
+
+
 def test_tilde_is_expanded_in_db_path(
 	monkeypatch: pytest.MonkeyPatch,
 	tmp_path: Path,

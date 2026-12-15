@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.config import Settings
 from backend.db import Database, StorySummary
@@ -16,7 +16,6 @@ from backend.web.service import (
 	MAX_NEW_WORDS,
 	TRANSLATION_EMPTY_TEXT,
 	TRANSLATION_ERROR_TEXT,
-	UPLOAD_ERROR_TEXT,
 	StoryGenerator,
 	build_uploaded_story,
 	check_story_translation,
@@ -28,6 +27,10 @@ StoryState = Literal["idle", "ready", "generating", "error"]
 
 ALLOWED_ORIGIN_HOSTNAMES = frozenset({"127.0.0.1", "localhost"})
 UNTRUSTED_ORIGIN_TEXT = "Untrusted request origin"
+MAX_REQUEST_BODY_BYTES = 64 * 1024
+REQUEST_TOO_LARGE_TEXT = "Request body too large"
+MAX_TOPIC_LENGTH = 500
+MAX_TRANSLATION_LENGTH = 20_000
 
 
 def is_allowed_origin(origin: str) -> bool:
@@ -43,6 +46,13 @@ def verify_mutation_origin(request: Request) -> None:
 	origin = request.headers.get("origin")
 	if origin is not None and not is_allowed_origin(origin):
 		raise HTTPException(status_code=403, detail=UNTRUSTED_ORIGIN_TEXT)
+
+
+def verify_request_size(request: Request) -> None:
+	"""Reject requests whose declared body exceeds the transport limit."""
+	content_length = request.headers.get("content-length", "")
+	if content_length.isdigit() and int(content_length) > MAX_REQUEST_BODY_BYTES:
+		raise HTTPException(status_code=413, detail=REQUEST_TOO_LARGE_TEXT)
 
 
 def latest_story(settings: Settings) -> StoryPayload | None:
@@ -77,23 +87,37 @@ def story_state(generator: StoryGenerator, story: StoryPayload | None) -> StoryS
 	return "idle"
 
 
-MAX_UPLOAD_SIZE_BYTES = 10 * 1024
+# The transport body limit is 64 KiB; 32 KiB of text leaves room for multipart
+# overhead, and the per-story word cap still bounds the glossing cost.
+MAX_UPLOAD_SIZE_BYTES = 32 * 1024
+UPLOAD_READ_CHUNK_BYTES = 1024
+UPLOAD_EXTENSION_ERROR_TEXT = "Only .txt files are supported."
+UPLOAD_ENCODING_ERROR_TEXT = "The file is not valid UTF-8 text."
+UPLOAD_EMPTY_ERROR_TEXT = "The file is empty."
+UPLOAD_TOO_LARGE_ERROR_TEXT = "The file is too large."
 
 
-def read_uploaded_text(upload: UploadFile) -> str | None:
+def read_uploaded_text(upload: UploadFile) -> tuple[str | None, str | None]:
+	"""Read an uploaded .txt file in chunks; returns (text, error).
+
+	An oversized file raises HTTP 413 as soon as the cap is exceeded instead of
+	being read into memory.
+	"""
 	filename = upload.filename or ""
 	if not filename.lower().endswith(".txt"):
-		return None
-	data = upload.file.read(MAX_UPLOAD_SIZE_BYTES + 1)
-	if len(data) > MAX_UPLOAD_SIZE_BYTES:
-		return None
+		return None, UPLOAD_EXTENSION_ERROR_TEXT
+	data = bytearray()
+	while chunk := upload.file.read(UPLOAD_READ_CHUNK_BYTES):
+		data.extend(chunk)
+		if len(data) > MAX_UPLOAD_SIZE_BYTES:
+			raise HTTPException(status_code=413, detail=UPLOAD_TOO_LARGE_ERROR_TEXT)
 	try:
-		text = data.decode("utf-8")
+		text = data.decode("utf-8-sig")
 	except UnicodeDecodeError:
-		return None
+		return None, UPLOAD_ENCODING_ERROR_TEXT
 	if not text.strip():
-		return None
-	return text
+		return None, UPLOAD_EMPTY_ERROR_TEXT
+	return text, None
 
 
 class StorySummaryResponse(BaseModel):
@@ -145,7 +169,7 @@ class SelectResponse(BaseModel):
 
 
 class TranslationCheckRequest(BaseModel):
-	translation: str = ""
+	translation: str = Field(default="", max_length=MAX_TRANSLATION_LENGTH)
 	story_id: int | None = None
 
 
@@ -155,7 +179,7 @@ class TranslationCheckResponse(BaseModel):
 
 
 class RegenerateRequest(BaseModel):
-	topic: str | None = ""
+	topic: str | None = Field(default="", max_length=MAX_TOPIC_LENGTH)
 
 
 class DeleteStoryRequest(BaseModel):
@@ -214,7 +238,10 @@ def _story_or_404(settings: Settings, story_id: int | None) -> StoryPayload:
 
 
 def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRouter:
-	router = APIRouter(prefix="/api", dependencies=[Depends(verify_mutation_origin)])
+	router = APIRouter(
+		prefix="/api",
+		dependencies=[Depends(verify_mutation_origin), Depends(verify_request_size)],
+	)
 
 	@router.get("/story", response_model=StoryStateResponse)
 	def get_story(story_id: int | None = None) -> StoryStateResponse:
@@ -291,7 +318,7 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 	def upload_story(story_file: Annotated[UploadFile, File()]) -> StoryStateResponse:
 		story = latest_story(settings)
 		stories = story_summaries(settings)
-		text = read_uploaded_text(story_file)
+		text, upload_error = read_uploaded_text(story_file)
 		if text is None:
 			state: StoryState = "ready" if story is not None else story_state(generator, story)
 			return build_story_state(
@@ -301,7 +328,7 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 				stories,
 				selected_story_id(story, stories),
 				state=state,
-				upload_error=UPLOAD_ERROR_TEXT,
+				upload_error=upload_error,
 			)
 		payload = build_uploaded_story(settings, story_file.filename or "", text)
 		new_words = count_new_words(payload)

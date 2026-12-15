@@ -1,5 +1,4 @@
 import logging
-import re
 import threading
 from pathlib import Path
 from typing import Literal
@@ -8,7 +7,7 @@ from backend import chains
 from backend.config import Settings
 from backend.db import Database
 from backend.schemas import SentencePayload, StoryPayload, TranslationFeedback, WordGloss
-from backend.text import normalize, tokenize
+from backend.text import normalize, split_sentences, tokenize
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +19,6 @@ TRANSLATION_ERROR_TEXT = "Could not check this translation."
 GENERATION_RUNNING_TEXT = "A story generation is already running."
 DEFAULT_UPLOAD_TITLE = "Uploaded story"
 MAX_NEW_WORDS = 100
-
-_SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
 
 GenerationStatus = Literal["idle", "running", "ready", "error"]
 
@@ -94,36 +91,62 @@ class StoryGenerator:
 			self._status = status
 
 
-def resolve_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
-	surface = normalize(token)
-	for gloss in sentence.glosses:
-		if gloss.normalized_surface == surface:
-			return gloss
-	merged: list[WordGloss] = []
-	for gloss in sentence.glosses:
-		merged.append(gloss)
-		joined = "".join(part.normalized_surface for part in merged)
-		if joined == surface:
-			stem = merged[-1]
-			return WordGloss(
-				surface=token,
-				lemma=stem.lemma,
-				translation=" ".join(part.translation for part in merged),
-				pos=stem.pos,
-				pronunciation=stem.pronunciation,
-			)
-		if not surface.startswith(joined):
-			merged.clear()
+def _gloss_index(glosses: list[WordGloss]) -> dict[str, WordGloss]:
+	"""Index glosses by normalized surface, keeping the first gloss for a surface."""
+	index: dict[str, WordGloss] = {}
+	for gloss in glosses:
+		index.setdefault(gloss.normalized_surface, gloss)
+	return index
+
+
+def _merge_window(glosses: list[WordGloss], surface: str) -> list[WordGloss] | None:
+	"""Order one contiguous window so its surfaces concatenate to surface."""
+	if not surface:
+		return [] if not glosses else None
+	for index, gloss in enumerate(glosses):
+		part = gloss.normalized_surface
+		if part and surface.startswith(part):
+			rest = _merge_window(glosses[:index] + glosses[index + 1 :], surface[len(part) :])
+			if rest is not None:
+				return [gloss, *rest]
 	return None
+
+
+def _merged_gloss(glosses: list[WordGloss], surface: str, token: str) -> WordGloss | None:
+	"""Merge the shortest contiguous window that tiles surface, in token order."""
+	for size in range(2, len(glosses) + 1):
+		for start in range(len(glosses) - size + 1):
+			ordered = _merge_window(glosses[start : start + size], surface)
+			if ordered is not None:
+				stem = ordered[-1]
+				return WordGloss(
+					surface=token,
+					lemma=stem.lemma,
+					translation=" ".join(part.translation for part in ordered),
+					pos=stem.pos,
+					pronunciation=stem.pronunciation,
+				)
+	return None
+
+
+def _resolve_gloss(
+	glosses: list[WordGloss], index: dict[str, WordGloss], token: str
+) -> WordGloss | None:
+	surface = normalize(token)
+	if not surface:
+		return None
+	exact = index.get(surface)
+	if exact is not None:
+		return exact
+	return _merged_gloss(glosses, surface, token)
+
+
+def resolve_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
+	return _resolve_gloss(sentence.glosses, _gloss_index(sentence.glosses), token)
 
 
 def find_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
 	return resolve_gloss(sentence, token)
-
-
-def split_sentences(text: str) -> list[str]:
-	"""Split text after ., ! or ? followed by whitespace, dropping empty parts."""
-	return [part.strip() for part in _SENTENCE_BOUNDARY.split(text) if part.strip()]
 
 
 def build_uploaded_story(settings: Settings, filename: str, text: str) -> StoryPayload:
@@ -157,9 +180,10 @@ def count_new_words(story: StoryPayload) -> int:
 	"""Count distinct normalized tokens that the payload has no gloss for."""
 	new_words: set[str] = set()
 	for sentence in story.sentences:
+		index = _gloss_index(sentence.glosses)
 		for token in tokenize(sentence.text):
 			surface = normalize(token)
-			if surface and resolve_gloss(sentence, token) is None:
+			if surface and _resolve_gloss(sentence.glosses, index, token) is None:
 				new_words.add(surface)
 	return len(new_words)
 
@@ -172,10 +196,10 @@ def gloss_story(settings: Settings, story: StoryPayload) -> StoryPayload:
 	try:
 		for sentence in story.sentences:
 			glosses = list(sentence.glosses)
+			index = _gloss_index(glosses)
 			for token in tokenize(sentence.text):
 				surface = normalize(token)
-				current = SentencePayload(text=sentence.text, glosses=glosses)
-				if not surface or resolve_gloss(current, token) is not None:
+				if not surface or _resolve_gloss(glosses, index, token) is not None:
 					continue
 				gloss = cached.get(surface)
 				if gloss is None:
@@ -183,15 +207,15 @@ def gloss_story(settings: Settings, story: StoryPayload) -> StoryPayload:
 					if gloss is None:
 						continue
 					cached[surface] = gloss
-				glosses.append(
-					WordGloss(
-						surface=token,
-						lemma=gloss.lemma,
-						translation=gloss.translation,
-						pos=gloss.pos,
-						pronunciation=gloss.pronunciation,
-					)
+				added = WordGloss(
+					surface=token,
+					lemma=gloss.lemma,
+					translation=gloss.translation,
+					pos=gloss.pos,
+					pronunciation=gloss.pronunciation,
 				)
+				glosses.append(added)
+				index.setdefault(surface, added)
 			processed.append(SentencePayload(text=sentence.text, glosses=glosses))
 	finally:
 		database.close()

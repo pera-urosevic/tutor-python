@@ -30,7 +30,7 @@ class Settings:
 	lookup_url: str = "https://translate.google.com/?text={word}"
 	chat_model: str = "gemma4"
 	ai_url: str = field(default_factory=lambda: _env_default("AI_API_URL"))
-	ai_key: str = field(default_factory=lambda: _env_default("AI_API_KEY"))
+	ai_key: str = field(default_factory=lambda: _env_default("AI_API_KEY"), repr=False)
 	db_path: str = "~/.local/share/tutor/tutor.db"
 
 	def __post_init__(self) -> None:
@@ -59,6 +59,9 @@ def load_config() -> Settings:
 		with config_path.open("rb") as file:
 			file_values = tomllib.load(file)
 		for setting_field in fields(Settings):
+			if setting_field.name == "ai_key":
+				# The API key is a secret: environment only, never the TOML file.
+				continue
 			value = file_values.get(setting_field.name)
 			if isinstance(value, str):
 				setattr(settings, setting_field.name, value)

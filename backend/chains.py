@@ -44,18 +44,18 @@ STORY_PROMPT = ChatPromptTemplate.from_messages(
 	]
 )
 
+GLOSS_SYSTEM_PROMPT = (
+	"You gloss one word for a language learner. The sentence is in {target_lang} "
+	"and the gloss must be in {native_lang}. Use the full sentence as context to "
+	"disambiguate the word. Return the surface form as it appears, the lemma, the "
+	"translation, the part of speech, and an optional pronunciation."
+)
+GLOSS_HUMAN_PROMPT = "Sentence: {sentence}\nWord: {token}"
+
 GLOSS_PROMPT = ChatPromptTemplate.from_messages(
 	[
-		(
-			"system",
-			(
-				"You gloss one word for a language learner. The sentence is in {target_lang} "
-				"and the gloss must be in {native_lang}. Use the full sentence as context to "
-				"disambiguate the word. Return the surface form as it appears, the lemma, the "
-				"translation, the part of speech, and an optional pronunciation."
-			),
-		),
-		("human", "Sentence: {sentence}\nWord: {token}"),
+		("system", GLOSS_SYSTEM_PROMPT),
+		("human", GLOSS_HUMAN_PROMPT),
 	]
 )
 
@@ -154,8 +154,17 @@ def check_translation(
 	return None
 
 
+def gloss_cache_key(settings: Settings, sentence: str) -> str:
+	"""Version the cache by model and prompt so stale glosses are never served."""
+	prompt_hash = hashlib.sha256(
+		f"{GLOSS_SYSTEM_PROMPT}\n{GLOSS_HUMAN_PROMPT}".encode()
+	).hexdigest()[:16]
+	version = f"{settings.chat_model}:{prompt_hash}"
+	return hashlib.sha256(f"{version}\n{sentence}".encode()).hexdigest()
+
+
 def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) -> WordGloss | None:
-	context_hash = hashlib.sha256(sentence.encode()).hexdigest()
+	context_hash = gloss_cache_key(settings, sentence)
 	cached = db.get_gloss(settings.target_lang, settings.native_lang, token, context_hash)
 	if cached is not None:
 		return cached

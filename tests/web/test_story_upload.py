@@ -1,14 +1,24 @@
+import io
 import time
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import UploadFile
 from fastapi.testclient import TestClient
 
 from backend import chains
 from backend.config import Settings
 from backend.db import Database
 from backend.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.web.api import (
+	MAX_UPLOAD_SIZE_BYTES,
+	UPLOAD_EMPTY_ERROR_TEXT,
+	UPLOAD_ENCODING_ERROR_TEXT,
+	UPLOAD_EXTENSION_ERROR_TEXT,
+	UPLOAD_TOO_LARGE_ERROR_TEXT,
+	read_uploaded_text,
+)
 from backend.web.app import create_app
 from backend.web.service import (
 	DEFAULT_UPLOAD_TITLE,
@@ -144,6 +154,62 @@ def test_gloss_story_reglosses_only_unmatched_tokens(
 		"fix",
 		"now.",
 	]
+
+
+def make_upload(content: bytes, filename: str = "cuento.txt") -> UploadFile:
+	return UploadFile(file=io.BytesIO(content), filename=filename)
+
+
+def test_read_uploaded_text_rejects_wrong_extension() -> None:
+	text, error = read_uploaded_text(make_upload(b"Hello there.", "story.md"))
+
+	assert text is None
+	assert error == UPLOAD_EXTENSION_ERROR_TEXT
+
+
+def test_read_uploaded_text_rejects_invalid_utf8() -> None:
+	text, error = read_uploaded_text(make_upload(b"\xff\xfe\xfa"))
+
+	assert text is None
+	assert error == UPLOAD_ENCODING_ERROR_TEXT
+
+
+@pytest.mark.parametrize("content", [b"", b"   \n\t "])
+def test_read_uploaded_text_rejects_empty_file(content: bytes) -> None:
+	text, error = read_uploaded_text(make_upload(content))
+
+	assert text is None
+	assert error == UPLOAD_EMPTY_ERROR_TEXT
+
+
+def test_upload_over_size_limit_returns_413(tmp_path: Path) -> None:
+	settings = make_settings(tmp_path)
+	with TestClient(create_app(settings)) as client:
+		response = client.post(
+			"/api/story/upload",
+			files={"story_file": ("grande.txt", b"a" * (MAX_UPLOAD_SIZE_BYTES + 1), "text/plain")},
+		)
+
+	assert response.status_code == 413
+	assert response.json()["detail"] == UPLOAD_TOO_LARGE_ERROR_TEXT
+
+
+def test_upload_with_bom_yields_clean_first_word(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	settings = make_settings(tmp_path)
+	monkeypatch.setattr(chains, "lookup_gloss", fake_gloss)
+	with TestClient(create_app(settings)) as client:
+		response = client.post(
+			"/api/story/upload",
+			files={"story_file": ("bom.txt", b"\xef\xbb\xbfHola mundo.", "text/plain")},
+		)
+		assert response.status_code == 200
+		payload = poll_title(client, "bom")
+
+	first_sentence = payload["story"]["sentences"][0]
+	assert first_sentence["text"] == "Hola mundo."
+	assert first_sentence["tokens"][0] == "Hola"
 
 
 def test_upload_over_word_cap_returns_413(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

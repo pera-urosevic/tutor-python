@@ -76,6 +76,28 @@ def test_reopening_keeps_data_and_version(tmp_path: Path) -> None:
 		second.close()
 
 
+def test_invalid_database_file_raises_and_closes_connection(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	broken = tmp_path / "broken.db"
+	broken.write_bytes(b"this is not a sqlite database")
+	opened: list[sqlite3.Connection] = []
+	real_connect = sqlite3.connect
+
+	def tracking_connect(database: Path) -> sqlite3.Connection:
+		connection = real_connect(database)
+		opened.append(connection)
+		return connection
+
+	monkeypatch.setattr("backend.db.sqlite3.connect", tracking_connect)
+	with pytest.raises(sqlite3.DatabaseError, match="file is not a database"):
+		Database(broken)
+
+	assert len(opened) == 1
+	with pytest.raises(sqlite3.ProgrammingError):
+		opened[0].execute("SELECT 1")
+
+
 def test_close_releases_connection(tmp_path: Path) -> None:
 	database = Database(tmp_path / "tutor.db")
 	database.close()

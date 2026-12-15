@@ -45,9 +45,9 @@ class Database:
 		self.path = path
 		path.parent.mkdir(parents=True, exist_ok=True)
 		self.connection = sqlite3.connect(path)
-		self.connection.execute("PRAGMA journal_mode = WAL")
-		self.connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
 		try:
+			self.connection.execute("PRAGMA journal_mode = WAL")
+			self.connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
 			row: tuple[int] | None = self.connection.execute("PRAGMA user_version").fetchone()
 			version = row[0] if row is not None else 0
 			if version < 1:
@@ -56,6 +56,8 @@ class Database:
 				self.connection.commit()
 		except sqlite3.Error:
 			logger.exception("SQLite error while initializing %s", path)
+			self.connection.close()
+			raise
 
 	def close(self) -> None:
 		try:

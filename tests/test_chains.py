@@ -1,4 +1,3 @@
-import hashlib
 import logging
 import time
 from collections.abc import Callable
@@ -50,8 +49,8 @@ def _translation_story(text: str = "El gato duerme.") -> StoryPayload:
 	)
 
 
-def _context_hash(sentence: str) -> str:
-	return hashlib.sha256(sentence.encode()).hexdigest()
+def _context_hash(sentence: str, settings: Settings | None = None) -> str:
+	return chains.gloss_cache_key(settings if settings is not None else Settings(), sentence)
 
 
 class _StatusError(RuntimeError):
@@ -231,6 +230,24 @@ def test_lookup_gloss_different_sentence_misses_cache(
 	db.put_gloss("es", "en", "corre", _context_hash("Otra frase."), _gloss())
 	_stub_chat_model(monkeypatch, lambda _prompt: _gloss())
 	assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") == _gloss()
+
+
+def test_lookup_gloss_different_model_does_not_serve_stale_gloss(
+	db: Database,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	stale = WordGloss(surface="corre", lemma="viejo", translation="stale", pos="VERB")
+	old_key = _context_hash("El niño corre.", Settings(chat_model="otro"))
+	db.put_gloss("es", "en", "corre", old_key, stale)
+	calls: list[str] = []
+
+	def respond(prompt: Any) -> WordGloss:
+		calls.append(str(prompt))
+		return _gloss()
+
+	_stub_chat_model(monkeypatch, respond)
+	assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") == _gloss()
+	assert len(calls) == 1
 
 
 def test_lookup_gloss_retries_once(
