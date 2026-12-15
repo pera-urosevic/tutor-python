@@ -105,6 +105,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 
 - LLM failure → the story area shows an error with a retry button and the inspector shows lookup errors; the app keeps running.
 - LLM errors are logged with their traceback. Lookup and translation retry once after a short backoff, except for non-retryable HTTP statuses such as 404.
+- Regenerate and upload answer `409 Conflict` while a generation is already running instead of silently dropping the topic or story.
 - SQLite errors are logged; a corrupt cache can be deleted and rebuilt.
 
 ---

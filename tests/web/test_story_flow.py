@@ -241,7 +241,7 @@ def test_concurrent_regeneration_calls_generate_once(
 		assert first.json()["state"] == "generating"
 		assert started.wait(timeout=5)
 		second = client.post("/api/story/regenerate", json={})
-		assert second.json()["state"] == "generating"
+		assert second.status_code == 409
 		assert len(calls) == 1
 		release.set()
 		poll_title(client, "Nuevo")

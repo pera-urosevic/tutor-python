@@ -11,7 +11,7 @@ from backend.config import Settings
 from backend.db import Database
 from backend.schemas import SentencePayload, StoryPayload, WordGloss
 from backend.web.app import create_app
-from backend.web.service import UPLOAD_ERROR_TEXT
+from backend.web.service import GENERATION_RUNNING_TEXT, UPLOAD_ERROR_TEXT, StoryGenerator
 
 
 def make_story(title: str = "El zorro") -> StoryPayload:
@@ -143,6 +143,80 @@ def test_regenerate_without_body_uses_default(
 		assert response.json()["state"] == "generating"
 		assert started.wait(timeout=5)
 		assert topics == [None]
+	finally:
+		release.set()
+	poll_for_title(client, "Nuevo")
+
+
+def test_start_reports_whether_a_generation_was_started(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	settings = Settings(db_path=str(tmp_path / "tutor.db"))
+	started = threading.Event()
+	release = threading.Event()
+
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		started.set()
+		assert release.wait(timeout=5)
+		return make_story("Nuevo")
+
+	monkeypatch.setattr(chains, "generate_story", fake_generate)
+	generator = StoryGenerator(settings)
+	try:
+		assert generator.start() is True
+		assert started.wait(timeout=5)
+		assert generator.start() is False
+	finally:
+		release.set()
+
+
+def test_regenerate_returns_conflict_while_generation_running(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	client = make_client(tmp_path, [make_story("Viejo")])
+	started = threading.Event()
+	release = threading.Event()
+
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		started.set()
+		assert release.wait(timeout=5)
+		return make_story("Nuevo")
+
+	monkeypatch.setattr(chains, "generate_story", fake_generate)
+	try:
+		first = client.post("/api/story/regenerate", json={"topic": "first"})
+		assert first.status_code == 200
+		assert started.wait(timeout=5)
+		second = client.post("/api/story/regenerate", json={"topic": "second"})
+		assert second.status_code == 409
+		assert second.json()["detail"] == GENERATION_RUNNING_TEXT
+	finally:
+		release.set()
+	poll_for_title(client, "Nuevo")
+
+
+def test_upload_returns_conflict_while_generation_running(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	client = make_client(tmp_path, [make_story("Viejo")])
+	started = threading.Event()
+	release = threading.Event()
+
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		started.set()
+		assert release.wait(timeout=5)
+		return make_story("Nuevo")
+
+	monkeypatch.setattr(chains, "generate_story", fake_generate)
+	try:
+		assert client.post("/api/story/regenerate", json={}).status_code == 200
+		assert started.wait(timeout=5)
+		response = client.post(
+			"/api/story/upload",
+			files={"story_file": ("cuento.txt", b"Hola mundo.", "text/plain")},
+		)
+		assert response.status_code == 409
+		assert response.json()["detail"] == GENERATION_RUNNING_TEXT
 	finally:
 		release.set()
 	poll_for_title(client, "Nuevo")
