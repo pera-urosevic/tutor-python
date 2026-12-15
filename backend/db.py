@@ -8,6 +8,8 @@ from backend.schemas import StoryPayload, WordGloss
 
 logger = logging.getLogger(__name__)
 
+BUSY_TIMEOUT_MS = 5000
+
 _SCHEMA = """
 CREATE TABLE stories (
 	id INTEGER PRIMARY KEY,
@@ -43,6 +45,8 @@ class Database:
 		self.path = path
 		path.parent.mkdir(parents=True, exist_ok=True)
 		self.connection = sqlite3.connect(path)
+		self.connection.execute("PRAGMA journal_mode = WAL")
+		self.connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
 		try:
 			row: tuple[int] | None = self.connection.execute("PRAGMA user_version").fetchone()
 			version = row[0] if row is not None else 0

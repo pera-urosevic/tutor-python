@@ -4,8 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from backend.db import Database
+from backend import chains
+from backend.config import Settings
+from backend.db import BUSY_TIMEOUT_MS, Database
 from backend.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.web.service import gloss_story
 
 
 def _story(title: str = "El gato") -> StoryPayload:
@@ -43,6 +46,13 @@ def test_creates_missing_parent_directory(tmp_path: Path) -> None:
 		assert row[0] == 1
 	finally:
 		database.close()
+
+
+def test_enables_wal_and_busy_timeout(db: Database) -> None:
+	journal_mode = db.connection.execute("PRAGMA journal_mode").fetchone()
+	busy_timeout = db.connection.execute("PRAGMA busy_timeout").fetchone()
+	assert journal_mode == ("wal",)
+	assert busy_timeout == (BUSY_TIMEOUT_MS,)
 
 
 def test_sets_user_version(db: Database) -> None:
@@ -198,6 +208,30 @@ def test_delete_story_removes_only_the_chosen_row(db: Database) -> None:
 
 def test_delete_missing_story_returns_false(db: Database) -> None:
 	assert db.delete_story(999) is False
+
+
+def test_gloss_story_reuses_one_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	settings = Settings(db_path=str(tmp_path / "tutor.db"))
+	databases: list[Database] = []
+
+	def fake_lookup(
+		_settings: Settings, database: Database, _sentence: str, token: str
+	) -> WordGloss:
+		databases.append(database)
+		return WordGloss(surface=token, lemma=token, translation="x", pos="noun")
+
+	monkeypatch.setattr(chains, "lookup_gloss", fake_lookup)
+	story = StoryPayload(
+		title="T",
+		target_lang="es",
+		native_lang="en",
+		sentences=[SentencePayload(text="uno dos tres.", glosses=[])],
+	)
+
+	gloss_story(settings, story)
+
+	assert len(databases) == 3
+	assert all(database is databases[0] for database in databases)
 
 
 def test_story_collection_errors_are_logged_not_raised(

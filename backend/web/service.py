@@ -152,26 +152,30 @@ def lookup_missing_gloss(settings: Settings, sentence: str, token: str) -> WordG
 def gloss_story(settings: Settings, story: StoryPayload) -> StoryPayload:
 	"""Gloss every word of every sentence so reading needs no lazy lookup."""
 	processed: list[SentencePayload] = []
-	for sentence in story.sentences:
-		glosses = list(sentence.glosses)
-		for token in tokenize(sentence.text):
-			surface = normalize(token)
-			current = SentencePayload(text=sentence.text, glosses=glosses)
-			if not surface or resolve_gloss(current, token) is not None:
-				continue
-			gloss = lookup_missing_gloss(settings, sentence.text, token)
-			if gloss is None:
-				continue
-			glosses.append(
-				WordGloss(
-					surface=token,
-					lemma=gloss.lemma,
-					translation=gloss.translation,
-					pos=gloss.pos,
-					pronunciation=gloss.pronunciation,
+	database = Database(Path(settings.db_path))
+	try:
+		for sentence in story.sentences:
+			glosses = list(sentence.glosses)
+			for token in tokenize(sentence.text):
+				surface = normalize(token)
+				current = SentencePayload(text=sentence.text, glosses=glosses)
+				if not surface or resolve_gloss(current, token) is not None:
+					continue
+				gloss = chains.lookup_gloss(settings, database, sentence.text, token)
+				if gloss is None:
+					continue
+				glosses.append(
+					WordGloss(
+						surface=token,
+						lemma=gloss.lemma,
+						translation=gloss.translation,
+						pos=gloss.pos,
+						pronunciation=gloss.pronunciation,
+					)
 				)
-			)
-		processed.append(SentencePayload(text=sentence.text, glosses=glosses))
+			processed.append(SentencePayload(text=sentence.text, glosses=glosses))
+	finally:
+		database.close()
 	return StoryPayload(
 		title=story.title,
 		target_lang=story.target_lang,
