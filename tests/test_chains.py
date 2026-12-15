@@ -1,4 +1,5 @@
 import hashlib
+import time
 from collections.abc import Callable
 from typing import Any
 from unittest.mock import MagicMock
@@ -78,6 +79,8 @@ def test_build_chat_model_passes_model_base_url_and_api_key(
 		model_provider="openai",
 		base_url="http://127.0.0.1:9/v1",
 		api_key="secret",
+		timeout=chains.LLM_TIMEOUT_SECONDS,
+		max_retries=chains.LLM_MAX_RETRIES,
 	)
 	assert result is init.return_value
 
@@ -234,6 +237,41 @@ def test_lookup_gloss_retries_once(
 	_stub_chat_model(monkeypatch, respond)
 	assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") == _gloss()
 	assert calls == 2
+
+
+def test_lookup_gloss_stops_retrying_after_deadline(
+	db: Database,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(chains, "REQUEST_DEADLINE_SECONDS", 0.01)
+	calls = 0
+
+	def respond(_prompt: Any) -> WordGloss:
+		nonlocal calls
+		calls += 1
+		time.sleep(0.02)
+		raise RuntimeError("slow boom")
+
+	_stub_chat_model(monkeypatch, respond)
+	assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") is None
+	assert calls == 1
+
+
+def test_check_translation_stops_retrying_after_deadline(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(chains, "REQUEST_DEADLINE_SECONDS", 0.01)
+	calls = 0
+
+	def respond(_prompt: Any) -> TranslationFeedback:
+		nonlocal calls
+		calls += 1
+		time.sleep(0.02)
+		raise RuntimeError("slow boom")
+
+	_stub_chat_model(monkeypatch, respond)
+	assert chains.check_translation(Settings(), _translation_story(), "The cat sleep.") is None
+	assert calls == 1
 
 
 def test_lookup_gloss_returns_none_after_two_failures(

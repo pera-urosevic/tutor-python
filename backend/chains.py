@@ -1,4 +1,5 @@
 import hashlib
+import time
 from functools import cache
 
 import langcodes
@@ -9,6 +10,10 @@ from langchain_core.prompts import ChatPromptTemplate
 from backend.config import Settings
 from backend.db import Database
 from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
+
+LLM_TIMEOUT_SECONDS = 120.0
+LLM_MAX_RETRIES = 0
+REQUEST_DEADLINE_SECONDS = 180.0
 
 STORY_PROMPT = ChatPromptTemplate.from_messages(
 	[
@@ -75,6 +80,8 @@ def _chat_model(chat_model: str, ai_url: str, ai_key: str) -> BaseChatModel:
 		model_provider="openai",
 		base_url=ai_url,
 		api_key=ai_key,
+		timeout=LLM_TIMEOUT_SECONDS,
+		max_retries=LLM_MAX_RETRIES,
 	)
 
 
@@ -105,6 +112,7 @@ def check_translation(
 		TranslationFeedback
 	)
 	story_text = " ".join(sentence.text for sentence in story.sentences)
+	started = time.monotonic()
 	for _attempt in range(2):
 		feedback: TranslationFeedback | None
 		try:
@@ -121,6 +129,8 @@ def check_translation(
 			feedback = None
 		if feedback is not None:
 			return feedback
+		if time.monotonic() - started >= REQUEST_DEADLINE_SECONDS:
+			break
 	return None
 
 
@@ -130,6 +140,7 @@ def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) ->
 	if cached is not None:
 		return cached
 	chain = GLOSS_PROMPT | build_chat_model(settings).with_structured_output(WordGloss)
+	started = time.monotonic()
 	for _attempt in range(2):
 		try:
 			result = chain.invoke(
@@ -146,4 +157,6 @@ def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) ->
 		if gloss is not None:
 			db.put_gloss(settings.target_lang, settings.native_lang, token, context_hash, gloss)
 			return gloss
+		if time.monotonic() - started >= REQUEST_DEADLINE_SECONDS:
+			break
 	return None
