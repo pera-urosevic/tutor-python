@@ -110,6 +110,14 @@ def test_ai_key_default_from_environment() -> None:
 	assert Settings().ai_key == os.environ.get("AI_API_KEY", "")
 
 
+def test_ai_key_is_read_from_environment_at_instantiation(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setenv("AI_API_KEY", "fresh-key")
+	assert Settings().ai_key == "fresh-key"
+	assert load_config().ai_key == "fresh-key"
+
+
 def test_tilde_is_expanded_in_db_path(
 	monkeypatch: pytest.MonkeyPatch,
 	tmp_path: Path,

@@ -1,6 +1,6 @@
 import os
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 
@@ -17,6 +17,10 @@ def _validate_level(value: str) -> None:
 		raise ValueError(f"level must be one of {', '.join(_LEVELS)}, got {value!r}")
 
 
+def _env_default(name: str) -> str:
+	return os.environ.get(name, "")
+
+
 @dataclass
 class Settings:
 	target_lang: str = "es"
@@ -25,8 +29,8 @@ class Settings:
 	level: str = "intermediate"
 	lookup_url: str = "https://translate.google.com/?text={word}"
 	chat_model: str = "gemma4"
-	ai_url: str = os.environ.get("AI_API_URL", "")
-	ai_key: str = os.environ.get("AI_API_KEY", "")
+	ai_url: str = field(default_factory=lambda: _env_default("AI_API_URL"))
+	ai_key: str = field(default_factory=lambda: _env_default("AI_API_KEY"))
 	db_path: str = "~/.local/share/tutor/tutor.db"
 
 	def __post_init__(self) -> None:
