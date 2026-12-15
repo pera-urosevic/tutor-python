@@ -97,7 +97,7 @@ def test_finished_generation_is_persisted(tmp_path: Path, monkeypatch: pytest.Mo
 
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
 	with TestClient(create_app(settings)) as client:
-		client.get("/api/story")
+		client.post("/api/story/regenerate", json={})
 		payload = poll_title(client, "El zorro")
 
 	assert payload["state"] == "ready"
@@ -134,7 +134,7 @@ def test_generated_story_is_glossed_before_saving(
 
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
 	with TestClient(create_app(settings)) as client:
-		client.get("/api/story")
+		client.post("/api/story/regenerate", json={})
 		poll_title(client, "T")
 
 	database = Database(Path(settings.db_path))
@@ -157,7 +157,7 @@ def test_generation_error_reports_error_state(
 
 	monkeypatch.setattr(chains, "generate_story", failing_generate)
 	with TestClient(create_app(settings)) as client:
-		client.get("/api/story")
+		client.post("/api/story/regenerate", json={})
 		payload = poll_state(client, "error")
 
 	assert payload["story"] is None
@@ -177,7 +177,7 @@ def test_save_failure_reports_error_state(tmp_path: Path, monkeypatch: pytest.Mo
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
 	monkeypatch.setattr(Database, "save_story", failing_save)
 	with TestClient(create_app(settings)) as client:
-		client.get("/api/story")
+		client.post("/api/story/regenerate", json={})
 		payload = poll_state(client, "error")
 		client.get("/api/story")
 

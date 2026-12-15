@@ -7,6 +7,7 @@ import {
 	errorState,
 	feedbackResponse,
 	generatingState,
+	idleState,
 	okResponse,
 	readyState,
 	secondState,
@@ -469,6 +470,37 @@ describe("App", () => {
 
 		await advanceTimers(10000);
 		expect(getStoryCallCount()).toBe(3);
+	});
+
+	it("starts generation with a POST when the initial state is idle and empty", async () => {
+		vi.useFakeTimers();
+		const payloads = [idleState, readyState];
+		const { regenerateRequests, getStoryCallCount } = stubStoryFetch(async (callIndex) =>
+			okResponse(payloads[Math.min(callIndex, payloads.length - 1)]),
+		);
+		render(<App />);
+		await advanceTimers(0);
+
+		expect(regenerateRequests).toEqual([{}]);
+		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+
+		await advanceTimers(2000);
+		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
+		expect(getStoryCallCount()).toBe(2);
+	});
+
+	it("re-reads the story when starting from idle conflicts with another client", async () => {
+		vi.useFakeTimers();
+		const payloads = [idleState, generatingState];
+		const { regenerateRequests } = stubStoryFetch(
+			async (callIndex) => okResponse(payloads[Math.min(callIndex, payloads.length - 1)]),
+			async () => ({ ok: false, status: 409, json: async () => ({ detail: "running" }) }),
+		);
+		render(<App />);
+		await advanceTimers(0);
+
+		expect(regenerateRequests).toEqual([{}]);
+		expect(screen.getByText("Generating story...")).toBeInTheDocument();
 	});
 
 	it("stops polling on unmount", async () => {

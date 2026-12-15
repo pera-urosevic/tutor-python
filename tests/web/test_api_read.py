@@ -139,38 +139,30 @@ def test_get_story_unknown_id_returns_404(tmp_path: Path) -> None:
 	assert response.status_code == 404
 
 
-def test_get_story_without_story_starts_generation(
+def test_get_story_without_story_is_read_only(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 	settings = Settings(db_path=str(tmp_path / "tutor.db"))
-	started = threading.Event()
-	release = threading.Event()
+	calls: list[str | None] = []
 
-	def fake_generate(generation_settings: Settings, topic: str | None = None) -> StoryPayload:
-		started.set()
-		assert release.wait(timeout=5)
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		calls.append(topic)
 		return StoryPayload(
-			title="Generated story",
-			target_lang=generation_settings.target_lang,
-			native_lang=generation_settings.native_lang,
-			sentences=[],
+			title="Generated story", target_lang="es", native_lang="en", sentences=[]
 		)
 
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
 	client = TestClient(create_app(settings))
-	try:
-		response = client.get("/api/story")
+	response = client.get("/api/story")
 
-		assert response.status_code == 200
-		payload = response.json()
-		assert payload["state"] == "generating"
-		assert payload["story"] is None
-		assert payload["selected_story_id"] is None
-		assert payload["stories"] == []
-		assert payload["upload_error"] is None
-		assert started.wait(timeout=5)
-	finally:
-		release.set()
+	assert response.status_code == 200
+	payload = response.json()
+	assert payload["state"] == "idle"
+	assert payload["story"] is None
+	assert payload["selected_story_id"] is None
+	assert payload["stories"] == []
+	assert payload["upload_error"] is None
+	assert calls == []
 
 
 def test_story_state_reports_idle_without_story_and_generating_while_running(
@@ -371,3 +363,29 @@ def test_translation_check_without_story_returns_404(tmp_path: Path) -> None:
 	response = client.post("/api/translation/check", json={"translation": "x"})
 
 	assert response.status_code == 404
+
+
+def test_mutation_rejects_foreign_origin(tmp_path: Path) -> None:
+	client = make_client(tmp_path, [make_story()])
+
+	response = client.post(
+		"/api/translation/check",
+		json={"translation": "   "},
+		headers={"origin": "http://evil.test"},
+	)
+
+	assert response.status_code == 403
+	assert response.json()["detail"] == "Untrusted request origin"
+
+
+def test_mutation_allows_loopback_origin(tmp_path: Path) -> None:
+	client = make_client(tmp_path, [make_story()])
+
+	response = client.post(
+		"/api/translation/check",
+		json={"translation": "   "},
+		headers={"origin": "http://localhost:5173"},
+	)
+
+	assert response.status_code == 200
+	assert response.json()["error"] == TRANSLATION_EMPTY_TEXT

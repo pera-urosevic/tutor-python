@@ -148,4 +148,4 @@ def test_main_starts_server_with_ai_config(monkeypatch: pytest.MonkeyPatch) -> N
 	monkeypatch.setattr("backend.web.app.uvicorn.run", run)
 	main()
 	run.assert_called_once()
-	assert run.call_args.args[0].state.settings is settings
+	assert run.call_args.args[0].app.state.settings is settings

@@ -53,7 +53,7 @@ class StoryPayload(BaseModel):
 - **Cursor:** `left`/`right` arrows (also `n`/`p`) move word by word, wrapping at the ends; `Escape` clears the selection.
 - **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation`. Selecting a word posts to `/api/select`, and the inspector renders the JSON response.
 - Word highlighting is driven by the selected word in the browser so the reader and inspector stay in sync.
-- **New story:** a topic input next to the button lets the learner describe the next story; the topic is posted to `/api/story/regenerate` and passed to `generate_story`, and an empty topic falls back to an everyday situation.
+- **New story:** a topic input next to the button lets the learner describe the next story; the topic is posted to `/api/story/regenerate` and passed to `generate_story`, and an empty topic falls back to an everyday situation. `GET /api/story` is read-only: when the initial state is idle and no story is stored, the frontend starts generation with that POST.
 - **Story picker:** a dropdown above the reader lists every saved story (title plus timestamp) from the `stories` list in `/api/story`. Choosing one renders it, and a confirmed Remove button deletes the story on screen, then shows the newest remaining story or starts generating when none is left. The picker stays in sync after generation, upload, selection, and deletion. Word lookups carry the displayed story's id, so reading an older story still shows its own glosses.
 - **Theme:** the stylesheet follows the desktop color scheme with `prefers-color-scheme`: a light palette is the default and a dark palette overrides the same CSS custom properties; `color-scheme: light dark` keeps native controls in sync. No toggle or theme JavaScript.
 - **Translation practice:** below the story, a textarea takes the learner's translation of the whole story and a `Check` button posts it to `/api/translation/check`. Clicking `Check` clears the previous feedback immediately. The route loads the displayed story (by id, or the latest) and asks the chat model for a verdict and a list of corrections (original, corrected, one-sentence explanation), rendered below the button. The panel is not persisted.
@@ -106,6 +106,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - LLM failure → the story area shows an error with a retry button and the inspector shows lookup errors; the app keeps running.
 - LLM errors are logged with their traceback. Lookup and translation retry once after a short backoff, except for non-retryable HTTP statuses such as 404.
 - Regenerate and upload answer `409 Conflict` while a generation is already running instead of silently dropping the topic or story.
+- The server only answers to the `127.0.0.1` and `localhost` Host names, and mutations reject an `Origin` header from a non-loopback origin.
 - SQLite errors are logged; a corrupt cache can be deleted and rebuilt.
 
 ---

@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend.web.app import APP_TITLE
+from backend.config import Settings
+from backend.web.app import APP_TITLE, create_server_app
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -71,3 +72,19 @@ def test_main_module_calls_web_main() -> None:
 	with patch("backend.web.app.main") as main:
 		runpy.run_module("backend.__main__", run_name="__main__")
 	main.assert_called_once_with()
+
+
+def test_server_app_accepts_loopback_host(tmp_path: Path) -> None:
+	settings = Settings(db_path=str(tmp_path / "tutor.db"))
+	with TestClient(create_server_app(settings), base_url="http://127.0.0.1:33733") as client:
+		response = client.get("/api/story")
+
+	assert response.status_code == 200
+
+
+def test_server_app_rejects_foreign_host(tmp_path: Path) -> None:
+	settings = Settings(db_path=str(tmp_path / "tutor.db"))
+	with TestClient(create_server_app(settings), base_url="http://evil.test") as client:
+		response = client.get("/api/story")
+
+	assert response.status_code == 400

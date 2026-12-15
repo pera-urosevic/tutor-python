@@ -1,8 +1,8 @@
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from backend.config import Settings
@@ -25,6 +25,24 @@ from backend.web.service import (
 )
 
 StoryState = Literal["idle", "ready", "generating", "error"]
+
+ALLOWED_ORIGIN_HOSTNAMES = frozenset({"127.0.0.1", "localhost"})
+UNTRUSTED_ORIGIN_TEXT = "Untrusted request origin"
+
+
+def is_allowed_origin(origin: str) -> bool:
+	"""Allow browser origins served from loopback (the app or a Vite dev server)."""
+	parsed = urlsplit(origin)
+	return parsed.scheme in {"http", "https"} and parsed.hostname in ALLOWED_ORIGIN_HOSTNAMES
+
+
+def verify_mutation_origin(request: Request) -> None:
+	"""Reject browser mutations coming from a foreign origin."""
+	if request.method in {"GET", "HEAD", "OPTIONS"}:
+		return
+	origin = request.headers.get("origin")
+	if origin is not None and not is_allowed_origin(origin):
+		raise HTTPException(status_code=403, detail=UNTRUSTED_ORIGIN_TEXT)
 
 
 def latest_story(settings: Settings) -> StoryPayload | None:
@@ -196,15 +214,13 @@ def _story_or_404(settings: Settings, story_id: int | None) -> StoryPayload:
 
 
 def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRouter:
-	router = APIRouter(prefix="/api")
+	router = APIRouter(prefix="/api", dependencies=[Depends(verify_mutation_origin)])
 
 	@router.get("/story", response_model=StoryStateResponse)
 	def get_story(story_id: int | None = None) -> StoryStateResponse:
 		stories: list[StorySummary]
 		if story_id is None:
 			story = latest_story(settings)
-			if story is None and generator.status == "idle":
-				generator.start()
 			stories = story_summaries(settings)
 			resolved_story_id = selected_story_id(story, stories)
 		else:

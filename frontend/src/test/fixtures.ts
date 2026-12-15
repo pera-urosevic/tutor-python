@@ -43,6 +43,14 @@ export const generatingState: StoryStateResponse = {
 	story: null,
 };
 
+export const idleState: StoryStateResponse = {
+	...readyState,
+	state: "idle",
+	selected_story_id: null,
+	stories: [],
+	story: null,
+};
+
 export const errorState: StoryStateResponse = {
 	...readyState,
 	state: "error",

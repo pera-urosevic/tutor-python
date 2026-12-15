@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchStory, type StoryStateResponse } from "../api";
+import { fetchStory, regenerateStory, type StoryStateResponse } from "../api";
 import { useSequenceGuard } from "./useSequenceGuard";
 
 const POLL_INTERVAL_MS = 2000;
@@ -37,11 +37,24 @@ export function useStoryState({
 	useEffect(() => {
 		let cancelled = false;
 		const sequence = nextSequence();
+		const apply = (data: StoryStateResponse) => {
+			if (!cancelled && !isStale(sequence)) {
+				applyStoryState(data);
+			}
+		};
 		fetchStory()
-			.then((data) => {
-				if (!cancelled && !isStale(sequence)) {
-					applyStoryState(data);
+			.then(async (data) => {
+				if (data.state === "idle" && data.story === null) {
+					// Nothing is running and no story is stored: start one through the
+					// explicit POST path. A 409 means another client already did.
+					try {
+						apply(await regenerateStory());
+						return;
+					} catch {
+						data = await fetchStory();
+					}
 				}
+				apply(data);
 			})
 			.catch(() => {
 				if (!cancelled && !isStale(sequence)) {
