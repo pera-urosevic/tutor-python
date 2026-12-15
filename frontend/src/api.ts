@@ -1,4 +1,4 @@
-export type StoryState = "ready" | "generating" | "error";
+export type StoryState = "idle" | "ready" | "generating" | "error";
 
 export interface StorySummaryResponse {
 	id: number;
@@ -121,7 +121,10 @@ function isStoryStateResponse(value: unknown): value is StoryStateResponse {
 		return false;
 	}
 	return (
-		(value.state === "ready" || value.state === "generating" || value.state === "error") &&
+		(value.state === "idle" ||
+			value.state === "ready" ||
+			value.state === "generating" ||
+			value.state === "error") &&
 		typeof value.direction === "string" &&
 		typeof value.target_lang === "string" &&
 		typeof value.native_lang === "string" &&

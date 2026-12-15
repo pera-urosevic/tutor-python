@@ -53,6 +53,7 @@ export default function StoryBody({
 					</button>
 				</div>
 			);
+		case "idle":
 		case "ready":
 			break;
 	}

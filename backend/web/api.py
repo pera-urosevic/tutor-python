@@ -24,7 +24,7 @@ from backend.web.service import (
 	find_gloss,
 )
 
-StoryState = Literal["ready", "generating", "error"]
+StoryState = Literal["idle", "ready", "generating", "error"]
 
 
 def latest_story(settings: Settings) -> StoryPayload | None:
@@ -56,7 +56,7 @@ def story_state(generator: StoryGenerator, story: StoryPayload | None) -> StoryS
 		return "error"
 	if story is not None:
 		return "ready"
-	return "generating"
+	return "idle"
 
 
 MAX_UPLOAD_SIZE_BYTES = 10 * 1024

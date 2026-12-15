@@ -362,7 +362,7 @@ def test_upload_invalid_without_story_returns_upload_error_and_no_story(
 	assert response.status_code == 200
 	payload = response.json()
 	assert payload["upload_error"] == UPLOAD_ERROR_TEXT
-	assert payload["state"] == "generating"
+	assert payload["state"] == "idle"
 	assert payload["story"] is None
 	assert payload["selected_story_id"] is None
 	assert payload["stories"] == []

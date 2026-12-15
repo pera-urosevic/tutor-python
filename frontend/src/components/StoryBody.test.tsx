@@ -140,4 +140,14 @@ describe("StoryBody", () => {
 		).toBeInTheDocument();
 		expect(container).not.toHaveTextContent("ready");
 	});
+
+	it("renders the same empty state for an idle generator", () => {
+		const { container } = renderStoryBody({ state: "idle", story: null });
+
+		expect(
+			screen.getByText("No story to show yet. Upload a story or create a new one."),
+		).toBeInTheDocument();
+		expect(container.querySelector(".generating")).not.toBeInTheDocument();
+		expect(container).not.toHaveTextContent("idle");
+	});
 });

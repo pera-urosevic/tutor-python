@@ -15,11 +15,13 @@ from backend.schemas import (
 	TranslationFeedback,
 	WordGloss,
 )
+from backend.web.api import story_state
 from backend.web.app import create_app
 from backend.web.service import (
 	LOOKUP_ERROR_TEXT,
 	TRANSLATION_EMPTY_TEXT,
 	TRANSLATION_ERROR_TEXT,
+	StoryGenerator,
 )
 
 FEEDBACK = TranslationFeedback(
@@ -167,6 +169,30 @@ def test_get_story_without_story_starts_generation(
 		assert payload["stories"] == []
 		assert payload["upload_error"] is None
 		assert started.wait(timeout=5)
+	finally:
+		release.set()
+
+
+def test_story_state_reports_idle_without_story_and_generating_while_running(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	settings = Settings(db_path=str(tmp_path / "tutor.db"))
+	started = threading.Event()
+	release = threading.Event()
+
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		started.set()
+		assert release.wait(timeout=5)
+		return StoryPayload(title="Nuevo", target_lang="es", native_lang="en", sentences=[])
+
+	monkeypatch.setattr(chains, "generate_story", fake_generate)
+	generator = StoryGenerator(settings)
+	try:
+		assert story_state(generator, None) == "idle"
+		assert generator.start() is True
+		assert started.wait(timeout=5)
+		assert story_state(generator, None) == "generating"
+		assert story_state(generator, make_story()) == "generating"
 	finally:
 		release.set()
 
