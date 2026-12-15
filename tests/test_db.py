@@ -131,12 +131,29 @@ def test_read_error_is_logged_not_raised(db: Database, caplog: pytest.LogCapture
 	assert caplog.text.count("SQLite error") == 2
 
 
-def test_write_error_is_logged_not_raised(db: Database, caplog: pytest.LogCaptureFixture) -> None:
+def test_write_errors_propagate(db: Database) -> None:
 	db.connection.close()
-	with caplog.at_level(logging.ERROR, logger="backend.db"):
+	with pytest.raises(sqlite3.ProgrammingError):
 		db.save_story(_story())
+	with pytest.raises(sqlite3.ProgrammingError):
 		db.put_gloss("es", "en", "corre", "ctx1", _gloss())
-	assert caplog.text.count("SQLite error") == 2
+
+
+def test_locked_write_surfaces_error(tmp_path: Path) -> None:
+	path = tmp_path / "tutor.db"
+	database = Database(path)
+	blocker = sqlite3.connect(path)
+	try:
+		database.connection.execute("PRAGMA busy_timeout = 100")
+		blocker.execute("BEGIN IMMEDIATE")
+		with pytest.raises(sqlite3.OperationalError, match="locked"):
+			database.save_story(_story())
+		with pytest.raises(sqlite3.OperationalError, match="locked"):
+			database.put_gloss("es", "en", "corre", "ctx1", _gloss())
+	finally:
+		blocker.rollback()
+		blocker.close()
+		database.close()
 
 
 def test_list_stories_is_newest_first(db: Database) -> None:

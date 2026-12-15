@@ -60,21 +60,18 @@ class Database:
 			logger.exception("SQLite error while closing %s", self.path)
 
 	def save_story(self, story: StoryPayload) -> None:
-		try:
-			self.connection.execute(
-				"INSERT INTO stories (title, target_lang, native_lang, payload_json, created_at)"
-				" VALUES (?, ?, ?, ?, ?)",
-				(
-					story.title,
-					story.target_lang,
-					story.native_lang,
-					story.model_dump_json(),
-					datetime.now(UTC).isoformat(),
-				),
-			)
-			self.connection.commit()
-		except sqlite3.Error:
-			logger.exception("SQLite error while saving story %r", story.title)
+		self.connection.execute(
+			"INSERT INTO stories (title, target_lang, native_lang, payload_json, created_at)"
+			" VALUES (?, ?, ?, ?, ?)",
+			(
+				story.title,
+				story.target_lang,
+				story.native_lang,
+				story.model_dump_json(),
+				datetime.now(UTC).isoformat(),
+			),
+		)
+		self.connection.commit()
 
 	def latest_story(self) -> StoryPayload | None:
 		try:
@@ -133,24 +130,21 @@ class Database:
 		context_hash: str,
 		gloss: WordGloss,
 	) -> None:
-		try:
-			self.connection.execute(
-				"INSERT OR REPLACE INTO glosses"
-				" (target_lang, native_lang, token, context_hash, lemma, translation, pos)"
-				" VALUES (?, ?, ?, ?, ?, ?, ?)",
-				(
-					target_lang,
-					native_lang,
-					token,
-					context_hash,
-					gloss.lemma,
-					gloss.translation,
-					gloss.pos,
-				),
-			)
-			self.connection.commit()
-		except sqlite3.Error:
-			logger.exception("SQLite error while saving gloss %r", token)
+		self.connection.execute(
+			"INSERT OR REPLACE INTO glosses"
+			" (target_lang, native_lang, token, context_hash, lemma, translation, pos)"
+			" VALUES (?, ?, ?, ?, ?, ?, ?)",
+			(
+				target_lang,
+				native_lang,
+				token,
+				context_hash,
+				gloss.lemma,
+				gloss.translation,
+				gloss.pos,
+			),
+		)
+		self.connection.commit()
 
 	def get_gloss(
 		self,

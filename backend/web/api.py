@@ -200,7 +200,7 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		stories: list[StorySummary]
 		if story_id is None:
 			story = latest_story(settings)
-			if story is None and generator.status != "error":
+			if story is None and generator.status == "idle":
 				generator.start()
 			stories = story_summaries(settings)
 			resolved_story_id = selected_story_id(story, stories)
