@@ -17,6 +17,7 @@ LOOKUP_ERROR_TEXT = "Could not look up this word."
 UPLOAD_ERROR_TEXT = "Could not read that file."
 TRANSLATION_EMPTY_TEXT = "Type a translation first."
 TRANSLATION_ERROR_TEXT = "Could not check this translation."
+GENERATION_RUNNING_TEXT = "A story generation is already running."
 DEFAULT_UPLOAD_TITLE = "Uploaded story"
 MAX_NEW_WORDS = 100
 
@@ -38,14 +39,16 @@ class StoryGenerator:
 		with self._lock:
 			return self._status
 
-	def start(self, topic: str | None = None) -> None:
+	def start(self, topic: str | None = None) -> bool:
+		"""Start generating a story; return False when a generation is already running."""
 		with self._lock:
 			if self._status == "running":
-				return
+				return False
 			self._topic = topic
 			self._status = "running"
 			self._thread = threading.Thread(target=self._generate, daemon=True)
 			self._thread.start()
+			return True
 
 	def _generate(self) -> None:
 		try:
@@ -62,13 +65,15 @@ class StoryGenerator:
 		else:
 			self._finish("ready")
 
-	def start_glossing(self, story: StoryPayload) -> None:
+	def start_glossing(self, story: StoryPayload) -> bool:
+		"""Start glossing a story; return False when a generation is already running."""
 		with self._lock:
 			if self._status == "running":
-				return
+				return False
 			self._status = "running"
 			self._thread = threading.Thread(target=self._gloss, args=(story,), daemon=True)
 			self._thread.start()
+			return True
 
 	def _gloss(self, story: StoryPayload) -> None:
 		try:

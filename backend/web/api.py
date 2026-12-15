@@ -10,6 +10,7 @@ from backend.db import Database, StorySummary
 from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
 from backend.text import tokenize
 from backend.web.service import (
+	GENERATION_RUNNING_TEXT,
 	IDLE_TEXT,
 	LOOKUP_ERROR_TEXT,
 	MAX_NEW_WORDS,
@@ -266,7 +267,8 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		if request is not None and request.topic is not None:
 			topic = request.topic.strip()
 		stories = story_summaries(settings)
-		generator.start(topic or None)
+		if not generator.start(topic or None):
+			raise HTTPException(status_code=409, detail=GENERATION_RUNNING_TEXT)
 		return build_story_state(settings, generator, None, stories, None, state="generating")
 
 	@router.post("/story/upload", response_model=StoryStateResponse)
@@ -292,7 +294,8 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 				status_code=413,
 				detail=f"Story has {new_words} new words; the limit is {MAX_NEW_WORDS}.",
 			)
-		generator.start_glossing(payload)
+		if not generator.start_glossing(payload):
+			raise HTTPException(status_code=409, detail=GENERATION_RUNNING_TEXT)
 		return build_story_state(settings, generator, None, stories, None, state="generating")
 
 	@router.post("/story/delete", response_model=StoryStateResponse)
