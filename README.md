@@ -116,3 +116,20 @@ uv run ruff check .
 uv run ruff format --check .
 uv run pyright .
 ```
+
+## About the project
+
+This project started as a test of Qwen4-35B-A3B, to evaluate its performance and model specifics on real work. Alongside, it doubles as a showcase for the `plan` and `develop` skills: `plan` turns a request into a single task file in `tasks/`, and `develop` reads that brief, applies it, and records the outcome in the same file.
+
+The initial results were positive enough that I kept pushing, asking for deep and difficult changes to test the limits of the model and the skills. The repository holds a big number of task files, from the package bootstrap and the SQLite foundation, through the LangChain chains, the reader and inspector, and the harder later work: resolving glosses for prefixed words, versioning the gloss cache key, bounding LLM calls and retries, hardening uploads, and cutting the UI over from HTMX to React.
+
+The design changed several times along the way, and the task history preserves that:
+
+- The frontend began as a Textual TUI, then became a FastAPI plus Jinja2/HTMX app, and finally a FastAPI JSON API with a React (Vite plus TypeScript) frontend built into `backend/web/static/react/`.
+- Hardening came after the features: request body and upload limits, `409 Conflict` while a generation is running, loopback Host and Origin checks, LLM timeouts and a retry budget, SQLite WAL, and keeping the API key out of the config file and out of the `Settings` repr.
+
+Every feature ships tests: `pytest` for the backend, with mocked model calls so the suite needs no model server and no network, and Vitest with Testing Library for the React components. `ruff check`, `ruff format --check`, and `pyright` in strict mode are required checks for every task, and generated code keeps tab indentation and double quotes.
+
+The app stays local-first: the only outbound traffic is the call to the OpenAI-compatible chat model endpoint you point it at, and stories and glosses are persisted in SQLite under your home directory.
+
+I use it personally on a daily basis as a language learning tool with plans to evolve it organically as my own learning needs grow.
