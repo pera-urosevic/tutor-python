@@ -34,6 +34,20 @@ class Settings:
 		_validate_level(self.level)
 
 
+def validate_ai_settings(settings: Settings) -> None:
+	"""Fail fast when the AI endpoint or credentials are missing."""
+	missing = [
+		name
+		for name, value in (("AI_API_URL", settings.ai_url), ("AI_API_KEY", settings.ai_key))
+		if not value.strip()
+	]
+	if missing:
+		raise ValueError(
+			f"missing {', '.join(missing)}; set the environment variable or the matching "
+			"field in ~/.config/tutor/config.toml"
+		)
+
+
 def load_config() -> Settings:
 	settings = Settings()
 	config_path = Path("~/.config/tutor/config.toml").expanduser()

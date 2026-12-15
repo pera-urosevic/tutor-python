@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import time
 from collections.abc import Callable
 from typing import Any
@@ -53,10 +54,21 @@ def _context_hash(sentence: str) -> str:
 	return hashlib.sha256(sentence.encode()).hexdigest()
 
 
+class _StatusError(RuntimeError):
+	def __init__(self, status_code: int) -> None:
+		super().__init__(f"status {status_code}")
+		self.status_code = status_code
+
+
 def _stub_chat_model(monkeypatch: pytest.MonkeyPatch, respond: Callable[[Any], Any]) -> None:
 	model = MagicMock()
 	model.with_structured_output.return_value = RunnableLambda(respond)
 	monkeypatch.setattr(chains, "build_chat_model", MagicMock(return_value=model))
+
+
+@pytest.fixture(autouse=True)
+def _no_retry_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(chains, "RETRY_BACKOFF_SECONDS", 0.0)
 
 
 def test_language_name_resolves_known_code() -> None:
@@ -332,3 +344,106 @@ def test_check_translation_returns_none_after_two_failures(
 	_stub_chat_model(monkeypatch, respond)
 	assert chains.check_translation(Settings(), _translation_story(), "The cat sleep.") is None
 	assert calls == 2
+
+
+def test_lookup_gloss_logs_model_failures(
+	db: Database,
+	monkeypatch: pytest.MonkeyPatch,
+	caplog: pytest.LogCaptureFixture,
+) -> None:
+	def respond(_prompt: Any) -> WordGloss:
+		raise RuntimeError("boom")
+
+	_stub_chat_model(monkeypatch, respond)
+	with caplog.at_level(logging.ERROR, logger="backend.chains"):
+		assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") is None
+	assert [record.message for record in caplog.records] == [
+		"Gloss lookup failed for 'corre'",
+		"Gloss lookup failed for 'corre'",
+	]
+	assert caplog.records[0].exc_info is not None
+
+
+def test_check_translation_logs_model_failures(
+	monkeypatch: pytest.MonkeyPatch,
+	caplog: pytest.LogCaptureFixture,
+) -> None:
+	def respond(_prompt: Any) -> TranslationFeedback:
+		raise RuntimeError("boom")
+
+	_stub_chat_model(monkeypatch, respond)
+	with caplog.at_level(logging.ERROR, logger="backend.chains"):
+		assert chains.check_translation(Settings(), _translation_story(), "The cat sleep.") is None
+	assert [record.message for record in caplog.records] == [
+		"Translation check failed",
+		"Translation check failed",
+	]
+	assert caplog.records[0].exc_info is not None
+
+
+def test_lookup_gloss_backs_off_between_retries(
+	db: Database,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	sleeps: list[float] = []
+	monkeypatch.setattr(chains, "RETRY_BACKOFF_SECONDS", 0.25)
+	monkeypatch.setattr(time, "sleep", sleeps.append)
+
+	def respond(_prompt: Any) -> WordGloss:
+		raise RuntimeError("boom")
+
+	_stub_chat_model(monkeypatch, respond)
+	assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") is None
+	assert sleeps == [0.25]
+
+
+def test_lookup_gloss_handles_model_build_failure(
+	db: Database,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(
+		chains, "build_chat_model", MagicMock(side_effect=RuntimeError("bad credentials"))
+	)
+	assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") is None
+
+
+@pytest.mark.parametrize(("status_code", "expected_calls"), [(404, 1), (429, 2), (500, 2)])
+def test_lookup_gloss_retries_only_transient_status_errors(
+	db: Database,
+	monkeypatch: pytest.MonkeyPatch,
+	status_code: int,
+	expected_calls: int,
+) -> None:
+	calls = 0
+
+	def respond(_prompt: Any) -> WordGloss:
+		nonlocal calls
+		calls += 1
+		raise _StatusError(status_code)
+
+	_stub_chat_model(monkeypatch, respond)
+	assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") is None
+	assert calls == expected_calls
+
+
+def test_check_translation_handles_model_build_failure(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(
+		chains, "build_chat_model", MagicMock(side_effect=RuntimeError("bad credentials"))
+	)
+	assert chains.check_translation(Settings(), _translation_story(), "The cat sleep.") is None
+
+
+def test_generate_story_logs_and_reraises_model_build_failure(
+	monkeypatch: pytest.MonkeyPatch,
+	caplog: pytest.LogCaptureFixture,
+) -> None:
+	monkeypatch.setattr(
+		chains, "build_chat_model", MagicMock(side_effect=RuntimeError("bad credentials"))
+	)
+	with caplog.at_level(logging.ERROR, logger="backend.chains"):
+		with pytest.raises(RuntimeError, match="bad credentials"):
+			chains.generate_story(Settings())
+	assert caplog.records[0].message == "Story generation failed"
+	assert caplog.records[0].exc_info is not None

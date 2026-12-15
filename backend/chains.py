@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import time
 from functools import cache
 
@@ -11,9 +12,19 @@ from backend.config import Settings
 from backend.db import Database
 from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
 
+logger = logging.getLogger(__name__)
+
 LLM_TIMEOUT_SECONDS = 120.0
 LLM_MAX_RETRIES = 0
 REQUEST_DEADLINE_SECONDS = 180.0
+RETRY_BACKOFF_SECONDS = 1.0
+_RETRYABLE_STATUS_CODES = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
+
+
+def _should_retry(error: Exception) -> bool:
+	status_code = getattr(error, "status_code", None)
+	return not isinstance(status_code, int) or status_code in _RETRYABLE_STATUS_CODES
+
 
 STORY_PROMPT = ChatPromptTemplate.from_messages(
 	[
@@ -91,16 +102,20 @@ def build_chat_model(settings: Settings) -> BaseChatModel:
 
 
 def generate_story(settings: Settings, topic: str | None = None) -> StoryPayload:
-	chain = STORY_PROMPT | build_chat_model(settings).with_structured_output(StoryPayload)
-	result = chain.invoke(
-		{
-			"target_lang": language_name(settings.target_lang),
-			"native_lang": language_name(settings.native_lang),
-			"level": settings.level,
-			"topic": topic or "an everyday situation",
-		}
-	)
-	return StoryPayload.model_validate(result)
+	try:
+		chain = STORY_PROMPT | build_chat_model(settings).with_structured_output(StoryPayload)
+		result = chain.invoke(
+			{
+				"target_lang": language_name(settings.target_lang),
+				"native_lang": language_name(settings.native_lang),
+				"level": settings.level,
+				"topic": topic or "an everyday situation",
+			}
+		)
+		return StoryPayload.model_validate(result)
+	except Exception:
+		logger.exception("Story generation failed")
+		raise
 
 
 def check_translation(
@@ -108,14 +123,14 @@ def check_translation(
 	story: StoryPayload,
 	translation: str,
 ) -> TranslationFeedback | None:
-	chain = TRANSLATION_PROMPT | build_chat_model(settings).with_structured_output(
-		TranslationFeedback
-	)
 	story_text = " ".join(sentence.text for sentence in story.sentences)
 	started = time.monotonic()
-	for _attempt in range(2):
+	for attempt in range(2):
 		feedback: TranslationFeedback | None
 		try:
+			chain = TRANSLATION_PROMPT | build_chat_model(settings).with_structured_output(
+				TranslationFeedback
+			)
 			result = chain.invoke(
 				{
 					"target_lang": language_name(settings.target_lang),
@@ -125,12 +140,17 @@ def check_translation(
 				}
 			)
 			feedback = TranslationFeedback.model_validate(result)
-		except Exception:
+		except Exception as error:
+			logger.exception("Translation check failed")
 			feedback = None
+			if not _should_retry(error):
+				break
 		if feedback is not None:
 			return feedback
-		if time.monotonic() - started >= REQUEST_DEADLINE_SECONDS:
+		remaining = REQUEST_DEADLINE_SECONDS - (time.monotonic() - started)
+		if attempt == 1 or remaining <= 0:
 			break
+		time.sleep(min(RETRY_BACKOFF_SECONDS, remaining))
 	return None
 
 
@@ -139,10 +159,10 @@ def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) ->
 	cached = db.get_gloss(settings.target_lang, settings.native_lang, token, context_hash)
 	if cached is not None:
 		return cached
-	chain = GLOSS_PROMPT | build_chat_model(settings).with_structured_output(WordGloss)
 	started = time.monotonic()
-	for _attempt in range(2):
+	for attempt in range(2):
 		try:
+			chain = GLOSS_PROMPT | build_chat_model(settings).with_structured_output(WordGloss)
 			result = chain.invoke(
 				{
 					"target_lang": language_name(settings.target_lang),
@@ -152,11 +172,16 @@ def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) ->
 				}
 			)
 			gloss = WordGloss.model_validate(result)
-		except Exception:
+		except Exception as error:
+			logger.exception("Gloss lookup failed for %r", token)
 			gloss = None
+			if not _should_retry(error):
+				break
 		if gloss is not None:
 			db.put_gloss(settings.target_lang, settings.native_lang, token, context_hash, gloss)
 			return gloss
-		if time.monotonic() - started >= REQUEST_DEADLINE_SECONDS:
+		remaining = REQUEST_DEADLINE_SECONDS - (time.monotonic() - started)
+		if attempt == 1 or remaining <= 0:
 			break
+		time.sleep(min(RETRY_BACKOFF_SECONDS, remaining))
 	return None

@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.config import Settings, load_config
+from backend.config import Settings, load_config, validate_ai_settings
 from backend.web.api import create_api_router
 from backend.web.service import StoryGenerator
 
@@ -33,4 +33,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 def main() -> None:
-	uvicorn.run(create_app(), host="127.0.0.1", port=33733)
+	settings = load_config()
+	try:
+		validate_ai_settings(settings)
+	except ValueError as error:
+		raise SystemExit(f"Tutor cannot start: {error}") from error
+	uvicorn.run(create_app(settings), host="127.0.0.1", port=33733)

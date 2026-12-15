@@ -1,9 +1,11 @@
 import os
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
-from backend.config import Settings, load_config
+from backend.config import Settings, load_config, validate_ai_settings
+from backend.web.app import main
 
 
 @pytest.fixture(autouse=True)
@@ -115,3 +117,35 @@ def test_tilde_is_expanded_in_db_path(
 	monkeypatch.setenv("TUTOR_DB_PATH", "~/tutor.db")
 	settings = load_config()
 	assert settings.db_path == str(tmp_path / "tutor.db")
+
+
+def test_validate_ai_settings_accepts_url_and_key() -> None:
+	validate_ai_settings(Settings(ai_url="http://127.0.0.1:1234/v1", ai_key="secret"))
+
+
+def test_validate_ai_settings_reports_missing_url_and_key() -> None:
+	with pytest.raises(ValueError, match="AI_API_URL, AI_API_KEY"):
+		validate_ai_settings(Settings(ai_url="", ai_key=""))
+
+
+def test_validate_ai_settings_reports_missing_key() -> None:
+	with pytest.raises(ValueError, match="AI_API_KEY"):
+		validate_ai_settings(Settings(ai_url="http://127.0.0.1:1234/v1", ai_key=""))
+
+
+def test_main_exits_with_clear_message_without_ai_config(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr("backend.web.app.load_config", lambda: Settings(ai_url="", ai_key=""))
+	with pytest.raises(SystemExit, match="missing AI_API_URL, AI_API_KEY"):
+		main()
+
+
+def test_main_starts_server_with_ai_config(monkeypatch: pytest.MonkeyPatch) -> None:
+	settings = Settings(ai_url="http://127.0.0.1:1234/v1", ai_key="secret")
+	monkeypatch.setattr("backend.web.app.load_config", lambda: settings)
+	run = MagicMock()
+	monkeypatch.setattr("backend.web.app.uvicorn.run", run)
+	main()
+	run.assert_called_once()
+	assert run.call_args.args[0].state.settings is settings

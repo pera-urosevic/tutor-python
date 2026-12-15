@@ -99,10 +99,12 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - `~` is expanded in `db_path` after merging.
 - `chat_model` defaults to `gemma4`; `ai_url` defaults to `AI_API_URL`; `ai_key` defaults to `AI_API_KEY`.
 - The API key (`ai_key`) is the only secret; it defaults to the `AI_API_KEY` environment variable and can be set in the config file or via `TUTOR_AI_KEY`.
+- `ai_url` and `ai_key` are validated at startup: the `tutor` entry point exits with a clear message when either is missing.
 
 ### 5. Error Handling
 
 - LLM failure → the story area shows an error with a retry button and the inspector shows lookup errors; the app keeps running.
+- LLM errors are logged with their traceback. Lookup and translation retry once after a short backoff, except for non-retryable HTTP statuses such as 404.
 - SQLite errors are logged; a corrupt cache can be deleted and rebuilt.
 
 ---
