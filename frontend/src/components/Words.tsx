@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchWordsRound, type WordsRoundResponse } from "../api";
 import { useSequenceGuard } from "../hooks/useSequenceGuard";
-import "./WordsMode.css";
+import styles from "./Words.module.css";
 
 const ADVANCE_DELAY_MS = 1000;
 const LOAD_ERROR_TEXT = "Could not load a Words round.";
 
 type Feedback = "correct" | "wrong";
 
-export default function WordsMode() {
+export default function Words() {
 	const [roundNumber, setRoundNumber] = useState(1);
 	const [round, setRound] = useState<WordsRoundResponse | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -82,41 +82,41 @@ export default function WordsMode() {
 	};
 
 	return (
-		<main className="page words-mode">
+		<main className={`page ${styles["words"]}`}>
 			<h1>Words</h1>
-			<p className="words-round">Round {roundNumber}</p>
+			<p className={styles["words-round"]}>Round {roundNumber}</p>
 			{round === null && error === null ? <p className="words-loading">Loading...</p> : null}
 			{error !== null ? (
-				<div className="words-error" role="alert">
-					<p className="words-error-text">{error}</p>
-					<button type="button" className="words-retry" onClick={loadRound}>
+				<div className={styles["words-error"]} role="alert">
+					<p className={styles["words-error-text"]}>{error}</p>
+					<button type="button" className={styles["words-retry"]} onClick={loadRound}>
 						Retry
 					</button>
 				</div>
 			) : null}
 			{round !== null ? (
 				<>
-					<p className="words-sentence" dir={round.direction}>
+					<p className={styles["words-sentence"]} dir={round.direction}>
 						{round.sentence_tokens.map((token, index) => (
 							<span key={`${index}-${token}`}>
-								{index === round.goal_index ? <span className={solved ? "words-blank words-blank-correct" : "words-blank"}>{solved ? round.answer : ""}</span> : token}
+								{index === round.goal_index ? <span className={solved ? `${styles["words-blank"]} ${styles["words-blank-correct"]}` : styles["words-blank"]}>{solved ? round.answer : ""}</span> : token}
 								{index < round.sentence_tokens.length - 1 ? " " : ""}
 							</span>
 						))}
 					</p>
-					<div className="words-options">
+					<div className={styles["words-options"]}>
 						{round.options.map((option, index) => {
 							const isWrong = wrongIndices.includes(index);
 							const isCorrect = solved && option === round.answer;
 							return (
-								<button key={`${option}-${index}`} type="button" className={["words-option", isWrong ? "words-option-wrong" : "", isCorrect ? "words-option-correct" : ""].filter(Boolean).join(" ")} disabled={solved || isWrong} onClick={() => handleOptionClick(index)} dir={round.direction}>
+								<button key={`${option}-${index}`} type="button" className={[styles["words-option"], isWrong ? styles["words-option-wrong"] : "", isCorrect ? styles["words-option-correct"] : ""].filter(Boolean).join(" ")} disabled={solved || isWrong} onClick={() => handleOptionClick(index)} dir={round.direction}>
 									{option}
 								</button>
 							);
 						})}
 					</div>
 					{feedback !== null ? (
-						<p className={feedback === "correct" ? "words-feedback words-feedback-correct" : "words-feedback words-feedback-wrong"} role="status">
+						<p className={feedback === "correct" ? `${styles["words-feedback"]} ${styles["words-feedback-correct"]}` : `${styles["words-feedback"]} ${styles["words-feedback-wrong"]}`} role="status">
 							{feedback === "correct" ? "Correct!" : "Not quite. Try again."}
 						</p>
 					) : null}

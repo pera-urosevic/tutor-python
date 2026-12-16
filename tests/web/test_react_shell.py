@@ -21,7 +21,6 @@ def test_home_page_serves_built_shell(client: TestClient) -> None:
 	assert response.status_code == 200
 	assert response.headers["content-type"].startswith("text/html")
 	assert 'id="root"' in response.text
-	assert "/static/style.css" in response.text
 	script = re.search(r'src="(/static/react/assets/[^"]+\.js)"', response.text)
 	assert script is not None
 

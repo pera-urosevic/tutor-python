@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import type { SentenceResponse } from "../api";
+import styles from "./Reader.module.css";
 
 export interface WordSelection {
 	sentence: number;
@@ -16,9 +17,9 @@ interface ReaderProps {
 
 export default function Reader({ sentences, direction, storyId, selected, onSelect }: ReaderProps) {
 	return (
-		<article className="reader" dir={direction}>
+		<article className={styles["reader"]} dir={direction}>
 			{sentences.map((sentence) => (
-				<p className="sentence" key={sentence.index}>
+				<p className={styles["sentence"]} key={sentence.index}>
 					{sentence.tokens.map((token, tokenIndex) => {
 						const isSelected =
 							selected !== null &&
@@ -29,7 +30,7 @@ export default function Reader({ sentences, direction, storyId, selected, onSele
 							<Fragment key={tokenIndex}>
 								{tokenIndex > 0 ? " " : null}
 								<span
-									className={isSelected ? "word selected" : "word"}
+									className={isSelected ? `${styles["word"]} ${styles["selected"]}` : styles["word"]}
 									id={`word-${sentence.index}-${tokenIndex}`}
 									role="button"
 									tabIndex={0}

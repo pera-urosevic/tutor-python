@@ -30,14 +30,6 @@ def make_client(tmp_path: Path, direction: str) -> TestClient:
 	return TestClient(create_app(Settings(db_path=str(db_path), direction=direction)))
 
 
-def test_stylesheet_defines_reader_classes(client: TestClient) -> None:
-	response = client.get("/static/style.css")
-
-	assert response.status_code == 200
-	assert ".reader" in response.text
-	assert ".reader .word" in response.text
-
-
 def test_story_text_direction_follows_settings(tmp_path: Path) -> None:
 	with make_client(tmp_path, "rtl") as rtl_client:
 		rtl_response = rtl_client.get("/api/story")

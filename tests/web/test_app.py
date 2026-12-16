@@ -19,22 +19,6 @@ def test_home_page_returns_title(client: TestClient) -> None:
 	assert APP_TITLE in response.text
 
 
-def test_static_stylesheet_is_served(client: TestClient) -> None:
-	response = client.get("/static/style.css")
-
-	assert response.status_code == 200
-	assert response.headers["content-type"].startswith("text/css")
-	assert response.text
-
-
-def test_stylesheet_follows_desktop_color_scheme(client: TestClient) -> None:
-	response = client.get("/static/style.css")
-
-	assert response.status_code == 200
-	assert "color-scheme: light dark" in response.text
-	assert "@media (prefers-color-scheme: dark)" in response.text
-
-
 def test_home_page_links_icon_set(client: TestClient) -> None:
 	response = client.get("/")
 

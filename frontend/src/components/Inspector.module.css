@@ -1,0 +1,78 @@
+.inspector {
+	flex: 1 1 0;
+	position: sticky;
+	top: 1rem;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	padding: 1rem 1.25rem;
+}
+
+.inspector-word {
+	margin: 0;
+	font-size: 1.5rem;
+	text-align: left;
+}
+
+.inspector-translation {
+	margin: 0.25rem 0 1rem;
+	font-size: 1.15rem;
+}
+
+.inspector-details {
+	margin: 0;
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.25rem 0.75rem;
+}
+
+.inspector-details dt {
+	color: var(--muted);
+	font-size: 0.8rem;
+	letter-spacing: 0.05em;
+	margin-top: 0.2rem;
+	text-transform: uppercase;
+	vertical-align: baseline;
+}
+
+.inspector-details dd {
+	margin: 0;
+}
+
+.inspector-idle {
+	margin: 0;
+	color: var(--muted);
+	font-style: italic;
+}
+
+.inspector.loading > * {
+	animation: inspector-hide 0s 50ms forwards;
+}
+
+.inspector.loading::after {
+	content: "Looking up…";
+	position: absolute;
+	top: 1rem;
+	left: 1.25rem;
+	color: var(--muted);
+	font-style: italic;
+	visibility: hidden;
+	animation: inspector-show 0s 50ms forwards;
+}
+
+@keyframes inspector-hide {
+	to {
+		visibility: hidden;
+	}
+}
+
+@keyframes inspector-show {
+	to {
+		visibility: visible;
+	}
+}
+
+.inspector-error {
+	margin: 0;
+	color: var(--muted);
+}

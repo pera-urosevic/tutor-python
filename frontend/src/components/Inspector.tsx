@@ -1,4 +1,5 @@
 import type { SelectResponse } from "../api";
+import styles from "./Inspector.module.css";
 
 interface InspectorProps {
 	result: SelectResponse | null;
@@ -36,16 +37,16 @@ function SentenceLine({ text, href }: SentenceLineProps) {
 
 function InspectorContent({ result }: { result: SelectResponse | null }) {
 	if (result === null) {
-		return <p className="inspector-idle">Select a word</p>;
+		return <p className={styles["inspector-idle"]}>Select a word</p>;
 	}
 
 	if (result.error !== null) {
 		return (
 			<>
-				<h2 className="inspector-word" dir={result.direction}>
+				<h2 className={styles["inspector-word"]} dir={result.direction}>
 					<LookupLink href={result.lookup_link}>{result.word_text}</LookupLink>
 				</h2>
-				<div className="inspector-error" role="alert">
+				<div className={styles["inspector-error"]} role="alert">
 					<p>{result.error}</p>
 				</div>
 				<SentenceLine text={result.sentence_text} href={result.sentence_lookup_link} />
@@ -56,11 +57,11 @@ function InspectorContent({ result }: { result: SelectResponse | null }) {
 	if (result.gloss !== null) {
 		return (
 			<>
-				<h2 className="inspector-word" dir={result.direction}>
+				<h2 className={styles["inspector-word"]} dir={result.direction}>
 					<LookupLink href={result.lookup_link}>{result.gloss.surface}</LookupLink>
 				</h2>
-				<p className="inspector-translation">{result.gloss.translation}</p>
-				<dl className="inspector-details">
+				<p className={styles["inspector-translation"]}>{result.gloss.translation}</p>
+				<dl className={styles["inspector-details"]}>
 					<dt>Lemma</dt>
 					<dd>{result.gloss.lemma}</dd>
 					<dt>Part of speech</dt>
@@ -73,12 +74,15 @@ function InspectorContent({ result }: { result: SelectResponse | null }) {
 		);
 	}
 
-	return <p className="inspector-idle">{result.idle_text}</p>;
+	return <p className={styles["inspector-idle"]}>{result.idle_text}</p>;
 }
 
 export default function Inspector({ result, loading }: InspectorProps) {
 	return (
-		<aside id="inspector" className={loading ? "inspector loading" : "inspector"}>
+		<aside
+			id="inspector"
+			className={loading ? `${styles["inspector"]} ${styles["loading"]}` : styles["inspector"]}
+		>
 			<InspectorContent result={result} />
 		</aside>
 	);

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { checkTranslation, type TranslationFeedbackResponse } from "../api";
 import { useSequenceGuard } from "../hooks/useSequenceGuard";
+import styles from "./TranslationPractice.module.css";
 
 interface TranslationPracticeProps {
 	storyId: number | null;
@@ -55,11 +56,11 @@ export default function TranslationPractice({ storyId, disabled }: TranslationPr
 	};
 
 	return (
-		<section className="translation-practice">
-			<form className="translation-form" onSubmit={handleSubmit}>
+		<section className={styles["translation-practice"]}>
+			<form className={styles["translation-form"]} onSubmit={handleSubmit}>
 				<textarea
 					id="translation-input"
-					className="translation-input"
+					className={styles["translation-input"]}
 					name="translation"
 					rows={6}
 					dir="auto"
@@ -69,38 +70,38 @@ export default function TranslationPractice({ storyId, disabled }: TranslationPr
 						setTranslation(event.target.value);
 					}}
 				/>
-				<button type="submit" className="translation-check" disabled={disabled || isChecking}>
+				<button type="submit" className={styles["translation-check"]} disabled={disabled || isChecking}>
 					Check
 				</button>
 			</form>
 			<div
 				id="translation-feedback"
-				className={isChecking ? "translation-feedback loading" : "translation-feedback"}
+				className={isChecking ? `${styles["translation-feedback"]} ${styles["loading"]}` : styles["translation-feedback"]}
 				aria-live="polite"
 			>
 				{error !== null ? (
-					<p className="translation-error" role="alert">
+					<p className={styles["translation-error"]} role="alert">
 						{error}
 					</p>
 				) : feedback !== null ? (
 					<>
-						<h2 className="translation-verdict" dir="auto">
+						<h2 className={styles["translation-verdict"]} dir="auto">
 							{feedback.verdict}
 						</h2>
 						{feedback.corrections.length > 0 ? (
 							<>
-								<h2 className="translation-heading">Corrections</h2>
-								<ul className="translation-corrections">
+								<h2 className={styles["translation-heading"]}>Corrections</h2>
+								<ul className={styles["translation-corrections"]}>
 									{feedback.corrections.map((correction) => (
 										<li
-											className="translation-correction"
+											className={styles["translation-correction"]}
 											key={`${correction.original}::${correction.corrected}::${correction.explanation}`}
 										>
-											<p className="correction-text" dir="auto">
-												<span className="correction-original">{correction.original}</span> →{" "}
-												<span className="correction-corrected">{correction.corrected}</span>
+											<p className={styles["correction-text"]} dir="auto">
+												<span className={styles["correction-original"]}>{correction.original}</span> →{" "}
+												<span className={styles["correction-corrected"]}>{correction.corrected}</span>
 											</p>
-											<p className="correction-explanation" dir="auto">
+											<p className={styles["correction-explanation"]} dir="auto">
 												{correction.explanation}
 											</p>
 										</li>

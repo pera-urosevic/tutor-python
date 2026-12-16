@@ -1,0 +1,138 @@
+.languages {
+	display: none;
+	margin: 0.5rem 0 0;
+	color: var(--muted);
+	font-size: 0.8rem;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+
+.story-actions {
+	display: flex;
+	flex-direction: column;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0.5rem;
+	margin-top: 0.75rem;
+}
+
+.new-story-form,
+.upload-story-form {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	min-width: 0;
+}
+
+.new-story,
+.upload-story {
+	background: var(--accent);
+	border: 1px solid var(--accent);
+	border-radius: 0.25rem;
+	color: var(--panel);
+	cursor: pointer;
+	font: inherit;
+	padding: 0.35rem 0.9rem;
+	white-space: nowrap;
+	width: 10rem;
+}
+
+.new-story:hover,
+.upload-story:hover {
+	opacity: 0.9;
+}
+
+.story-topic {
+	width: 46.5rem;
+	max-width: 100%;
+	min-width: 0;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 0.25rem;
+	color: var(--foreground);
+	font: inherit;
+	padding: 0.35rem 0.6rem;
+}
+
+.story-file {
+	width: 46.5rem;
+	color: var(--muted);
+	font: inherit;
+}
+
+.story-file::file-selector-button {
+	margin-right: 0.5rem;
+	padding: 0.3rem 0.7rem;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 0.25rem;
+	color: var(--foreground);
+	cursor: pointer;
+	font: inherit;
+}
+
+.story-file::file-selector-button:hover {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+.story-topic::placeholder {
+	color: var(--muted);
+}
+
+.story-picker {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.story-select {
+	flex: 1 1 14rem;
+	max-width: 46.5rem;
+	min-width: 0;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 0.25rem;
+	color: var(--foreground);
+	font: inherit;
+	padding: 0.35rem 0.6rem;
+}
+
+.remove-story {
+	background: transparent;
+	border: 1px solid var(--border);
+	border-radius: 0.25rem;
+	color: var(--foreground);
+	cursor: pointer;
+	font: inherit;
+	padding: 0.35rem 0.9rem;
+	white-space: nowrap;
+	width: 10rem;
+}
+
+.remove-story:hover:not(:disabled) {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+.remove-story:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.story-select:focus-visible,
+.remove-story:focus-visible {
+	border-color: var(--accent);
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.story-topic:focus-visible,
+.story-file:focus-visible,
+.new-story:focus-visible,
+.upload-story:focus-visible {
+	border-color: var(--accent);
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}

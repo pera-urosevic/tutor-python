@@ -142,9 +142,8 @@ backend/
     ├── api.py       # JSON API (`/api/story`, `/api/select`, `/api/translation/check`, `/api/story/regenerate`, `/api/story/upload`, `/api/story/delete`, `/api/words/round`)
     ├── service.py   # Story lookup and gloss matching for the web routes
     └── static/
-        ├── style.css
         └── react/       # built Vite output (gitignored), served at /
-frontend/              # Vite + React + TypeScript source (built into backend/web/static/react/)
+frontend/              # Vite + React + TypeScript source (built into backend/web/static/react/; per-component CSS Modules with shared theme/base styles in src/index.css)
 
 tests/               # unit and web tests
 ├── conftest.py      # shared fixtures (temporary Database)

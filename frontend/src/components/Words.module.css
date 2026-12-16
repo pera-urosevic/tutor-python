@@ -1,4 +1,4 @@
-.words-mode {
+.words {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -88,4 +88,5 @@
 
 .words-error {
 	color: var(--muted);
+	text-align: center;
 }

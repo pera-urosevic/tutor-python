@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { StorySummaryResponse } from "../api";
+import styles from "./StoryHeader.module.css";
 
 interface StoryHeaderProps {
 	targetLang: string;
@@ -29,17 +30,7 @@ export function formatStoryDate(createdAt: string): string {
 	return storyDateFormatter.format(date);
 }
 
-export default function StoryHeader({
-	targetLang,
-	nativeLang,
-	stories,
-	selectedStoryId,
-	buttonsDisabled,
-	onNewStory,
-	onUploadStory,
-	onSelectStory,
-	onRemoveStory,
-}: StoryHeaderProps) {
+export default function StoryHeader({ targetLang, nativeLang, stories, selectedStoryId, buttonsDisabled, onNewStory, onUploadStory, onSelectStory, onRemoveStory }: StoryHeaderProps) {
 	const [topic, setTopic] = useState("");
 	const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -79,28 +70,22 @@ export default function StoryHeader({
 
 	return (
 		<header className="masthead">
-			<p className="tagline">Read a story in your target language, one word at a time.</p>
-			<p className="languages">{targetLang} ⇒ {nativeLang}</p>
-			<div className="story-actions">
-				<form className="upload-story-form" onSubmit={handleUploadSubmit}>
-					<input
-						type="file"
-						id="story-file"
-						name="story_file"
-						className="story-file"
-						accept=".txt,text/plain"
-						ref={fileInputRef}
-					/>
-					<button type="submit" className="upload-story" disabled={buttonsDisabled}>
+			<p className={styles["languages"]}>
+				{targetLang} ⇒ {nativeLang}
+			</p>
+			<div className={styles["story-actions"]}>
+				<form className={styles["upload-story-form"]} onSubmit={handleUploadSubmit}>
+					<input type="file" id="story-file" name="story_file" className={styles["story-file"]} accept=".txt,text/plain" ref={fileInputRef} />
+					<button type="submit" className={styles["upload-story"]} disabled={buttonsDisabled}>
 						Upload story
 					</button>
 				</form>
-				<form className="new-story-form" onSubmit={handleNewStorySubmit}>
+				<form className={styles["new-story-form"]} onSubmit={handleNewStorySubmit}>
 					<input
 						type="text"
 						id="story-topic"
 						name="topic"
-						className="story-topic"
+						className={styles["story-topic"]}
 						placeholder="Describe a topic…"
 						autoComplete="off"
 						value={topic}
@@ -108,19 +93,13 @@ export default function StoryHeader({
 							setTopic(event.target.value);
 						}}
 					/>
-					<button type="submit" className="new-story" disabled={buttonsDisabled}>
+					<button type="submit" className={styles["new-story"]} disabled={buttonsDisabled}>
 						New story
 					</button>
 				</form>
 				{stories.length > 0 ? (
-					<div id="story-picker" className="story-picker">
-						<select
-							name="story_id"
-							className="story-select"
-							aria-label="Saved stories"
-							value={selectedStoryId ?? ""}
-							onChange={handleSelectChange}
-						>
+					<div id="story-picker" className={styles["story-picker"]}>
+						<select name="story_id" className={styles["story-select"]} aria-label="Saved stories" value={selectedStoryId ?? ""} onChange={handleSelectChange}>
 							{selectedStoryId === null ? (
 								<option value="" disabled>
 									Select a story…
@@ -132,12 +111,7 @@ export default function StoryHeader({
 								</option>
 							))}
 						</select>
-						<button
-							type="button"
-							className="remove-story"
-							disabled={buttonsDisabled || selectedStoryId === null}
-							onClick={handleRemove}
-						>
+						<button type="button" className={styles["remove-story"]} disabled={buttonsDisabled || selectedStoryId === null} onClick={handleRemove}>
 							Remove
 						</button>
 					</div>

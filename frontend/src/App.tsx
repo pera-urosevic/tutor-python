@@ -9,7 +9,7 @@ import {
 import LandingPage from "./components/LandingPage";
 import StoryBody from "./components/StoryBody";
 import StoryHeader from "./components/StoryHeader";
-import WordsMode from "./components/WordsMode";
+import Words from "./components/Words";
 import { useStoryState } from "./hooks/useStoryState";
 import { useWordNavigation } from "./hooks/useWordNavigation";
 import { useWordSelection } from "./hooks/useWordSelection";
@@ -126,7 +126,7 @@ export default function App() {
 	}
 
 	if (view === "words") {
-		return <WordsMode />;
+		return <Words />;
 	}
 
 	return <StoriesView />;

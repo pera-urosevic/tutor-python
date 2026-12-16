@@ -2,6 +2,7 @@ import type { SelectResponse, StoryStateResponse } from "../api";
 import Inspector from "./Inspector";
 import Reader, { type WordSelection } from "./Reader";
 import TranslationPractice from "./TranslationPractice";
+import styles from "./StoryBody.module.css";
 
 interface StoryBodyProps {
 	storyState: StoryStateResponse;
@@ -43,7 +44,7 @@ export default function StoryBody({
 					<p className="story-error-text">Could not generate a story.</p>
 					<button
 						type="button"
-						className="story-retry"
+						className={styles["story-retry"]}
 						disabled={buttonsDisabled}
 						onClick={() => {
 							void onRetry();
@@ -70,10 +71,10 @@ export default function StoryBody({
 					{storyState.upload_error}
 				</p>
 			) : null}
-			<h1 className="story-title" dir={storyState.direction}>
+			<h1 className={styles["story-title"]} dir={storyState.direction}>
 				{story.title}
 			</h1>
-			<div className="layout">
+			<div className={styles["layout"]}>
 				<Reader
 					sentences={story.sentences}
 					direction={storyState.direction}

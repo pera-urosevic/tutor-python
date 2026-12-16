@@ -11,5 +11,11 @@ export default defineConfig({
 	test: {
 		environment: "jsdom",
 		setupFiles: ["./src/test-setup.ts"],
+		css: {
+			include: [/\.css/],
+			modules: {
+				classNameStrategy: "non-scoped",
+			},
+		},
 	},
 });

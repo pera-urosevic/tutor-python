@@ -1,0 +1,37 @@
+.story-title {
+	margin: 0.5rem 0 0rem;
+	font-size: 2rem;
+	text-align: left;
+}
+
+.layout {
+	display: flex;
+	gap: 2rem;
+	align-items: flex-start;
+}
+
+.story-retry {
+	background: var(--accent);
+	border: 1px solid var(--accent);
+	border-radius: 0.25rem;
+	color: var(--panel);
+	cursor: pointer;
+	font: inherit;
+	padding: 0.35rem 0.9rem;
+	white-space: nowrap;
+}
+
+.story-retry:hover:not(:disabled) {
+	opacity: 0.9;
+}
+
+.story-retry:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.story-retry:focus-visible {
+	border-color: var(--accent);
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}

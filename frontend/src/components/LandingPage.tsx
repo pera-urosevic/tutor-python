@@ -1,3 +1,5 @@
+import styles from "./LandingPage.module.css";
+
 interface LandingPageProps {
 	onOpenStories: () => void;
 	onOpenWords: () => void;
@@ -5,9 +7,9 @@ interface LandingPageProps {
 
 export default function LandingPage({ onOpenStories, onOpenWords }: LandingPageProps) {
 	return (
-		<main className="page landing-page">
-			<h1>Tutor</h1>
-			<nav className="landing-menu" aria-label="Main">
+		<main className={`page ${styles["landing-page"]}`}>
+			<p className={styles["tagline"]}>Learn a language, one word at a time.</p>
+			<nav className={styles["landing-menu"]} aria-label="Main">
 				<a
 					href="#stories"
 					onClick={(event) => {

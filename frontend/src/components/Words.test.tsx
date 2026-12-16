@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferred, okResponse, type FetchResponse } from "../test/fixtures";
-import WordsMode from "./WordsMode";
+import Words from "./Words";
 
 const roundOne = {
 	story_id: 1,
@@ -44,7 +44,7 @@ async function advanceTimers(milliseconds: number): Promise<void> {
 	});
 }
 
-describe("WordsMode", () => {
+describe("Words", () => {
 	afterEach(() => {
 		cleanup();
 		vi.useRealTimers();
@@ -55,7 +55,7 @@ describe("WordsMode", () => {
 	it("renders the round label, blanked sentence, and six options", async () => {
 		const pending = deferred<FetchResponse>();
 		stubRoundFetch(() => pending.promise);
-		render(<WordsMode />);
+		render(<Words />);
 
 		expect(screen.getByText("Round 1")).toBeInTheDocument();
 		expect(screen.getByText("Loading...")).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe("WordsMode", () => {
 		const { getCallCount } = stubRoundFetch(async (callIndex) =>
 			okResponse(callIndex === 0 ? roundOne : roundTwo),
 		);
-		render(<WordsMode />);
+		render(<Words />);
 		await advanceTimers(0);
 
 		expect(screen.getByText("Round 1")).toBeInTheDocument();
@@ -110,7 +110,7 @@ describe("WordsMode", () => {
 
 	it("shows negative feedback and disables only the wrong option", async () => {
 		stubRoundFetch(async () => okResponse(roundOne));
-		render(<WordsMode />);
+		render(<Words />);
 
 		const wrong = await screen.findByRole("button", { name: "gato" });
 		fireEvent.click(wrong);
@@ -129,7 +129,7 @@ describe("WordsMode", () => {
 			}
 			return okResponse(roundOne);
 		});
-		render(<WordsMode />);
+		render(<Words />);
 
 		expect(await screen.findByText("Could not load a Words round.")).toBeInTheDocument();
 		expect(screen.getByText("Round 1")).toBeInTheDocument();
@@ -151,7 +151,7 @@ describe("WordsMode", () => {
 		});
 		render(
 			<StrictMode>
-				<WordsMode />
+				<Words />
 			</StrictMode>,
 		);
 
@@ -173,7 +173,7 @@ describe("WordsMode", () => {
 	it("does not fetch after unmounting during the auto-advance delay", async () => {
 		vi.useFakeTimers();
 		const { getCallCount } = stubRoundFetch(async () => okResponse(roundOne));
-		const { unmount } = render(<WordsMode />);
+		const { unmount } = render(<Words />);
 		await advanceTimers(0);
 
 		fireEvent.click(screen.getByRole("button", { name: "zorro" }));
