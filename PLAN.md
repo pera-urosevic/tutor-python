@@ -58,6 +58,7 @@ class StoryPayload(BaseModel):
 - **Story picker:** a dropdown above the reader lists every saved story (title plus timestamp) from the `stories` list in `/api/story`. Choosing one renders it, and a confirmed Remove button deletes the story on screen, then shows the newest remaining story or starts generating when none is left. The picker stays in sync after generation, upload, selection, and deletion. Word lookups carry the displayed story's id, so reading an older story still shows its own glosses.
 - **Theme:** the stylesheet follows the desktop color scheme with `prefers-color-scheme`: a light palette is the default and a dark palette overrides the same CSS custom properties; `color-scheme: light dark` keeps native controls in sync. No toggle or theme JavaScript.
 - **Translation practice:** below the story, a textarea takes the learner's translation of the whole story and a `Check` button posts it to `/api/translation/check`. Clicking `Check` clears the previous feedback immediately. The route loads the displayed story (by id, or the latest) and asks the chat model for a verdict and a list of corrections (original, corrected, one-sentence explanation), rendered below the button. The panel is not persisted.
+- **Words rounds:** `GET /api/words/round` picks a random playable story, sentence, and non-punctuation goal token and returns the sentence tokens, goal index, direction, and six shuffled options: the answer plus five distinct gloss-cache distractors for the story's language pair. It returns `404` when no playable story exists and `409` when fewer than five distractors are available.
 
 ### 3. Persistence (SQLite)
 
@@ -137,7 +138,7 @@ backend/
 └── web/
     ├── __init__.py
     ├── app.py       # FastAPI app factory + tutor entry point
-    ├── api.py       # JSON API (`/api/story`, `/api/select`, `/api/translation/check`, `/api/story/regenerate`, `/api/story/upload`, `/api/story/delete`)
+    ├── api.py       # JSON API (`/api/story`, `/api/select`, `/api/translation/check`, `/api/story/regenerate`, `/api/story/upload`, `/api/story/delete`, `/api/words/round`)
     ├── service.py   # Story lookup and gloss matching for the web routes
     └── static/
         ├── style.css

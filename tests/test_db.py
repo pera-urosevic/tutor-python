@@ -8,6 +8,7 @@ from backend import chains
 from backend.config import Settings
 from backend.db import BUSY_TIMEOUT_MS, Database
 from backend.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.text import normalize
 from backend.web.service import gloss_story
 
 
@@ -265,3 +266,43 @@ def test_story_collection_errors_are_logged_not_raised(
 		assert db.get_story(1) is None
 		assert db.delete_story(1) is False
 	assert caplog.text.count("SQLite error") == 3
+
+
+def test_random_gloss_tokens_filters_dedupes_excludes_and_limits(db: Database) -> None:
+	for token in ("casa", "Casa.", "corre.", "perro", "gato", "mesa", "silla"):
+		db.put_gloss(
+			"es",
+			"en",
+			token,
+			"ctx",
+			WordGloss(surface=token, lemma=token, translation="x", pos="NOUN"),
+		)
+	db.put_gloss(
+		"fr",
+		"en",
+		"chat",
+		"ctx",
+		WordGloss(surface="chat", lemma="chat", translation="cat", pos="NOUN"),
+	)
+	db.put_gloss(
+		"es",
+		"fr",
+		"fromage",
+		"ctx",
+		WordGloss(surface="fromage", lemma="fromage", translation="cheese", pos="NOUN"),
+	)
+
+	limited = db.random_gloss_tokens("es", "en", {"corre"}, 3)
+	all_tokens = db.random_gloss_tokens("es", "en", {"corre"}, 10)
+
+	assert len(limited) == 3
+	assert len({normalize(token) for token in limited}) == 3
+	assert {normalize(token) for token in limited} <= {"casa", "perro", "gato", "mesa", "silla"}
+	assert len(all_tokens) == 5
+	assert {normalize(token) for token in all_tokens} == {
+		"casa",
+		"perro",
+		"gato",
+		"mesa",
+		"silla",
+	}

@@ -1,3 +1,4 @@
+import random
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote, urlsplit
@@ -8,7 +9,7 @@ from pydantic import BaseModel, Field
 from backend.config import Settings
 from backend.db import Database, StorySummary
 from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
-from backend.text import tokenize
+from backend.text import normalize, tokenize
 from backend.web.service import (
 	GENERATION_RUNNING_TEXT,
 	IDLE_TEXT,
@@ -31,6 +32,10 @@ MAX_REQUEST_BODY_BYTES = 64 * 1024
 REQUEST_TOO_LARGE_TEXT = "Request body too large"
 MAX_TOPIC_LENGTH = 500
 MAX_TRANSLATION_LENGTH = 20_000
+WORDS_OPTION_COUNT = 6
+WORDS_DISTRACTOR_COUNT = WORDS_OPTION_COUNT - 1
+WORDS_NO_STORY_TEXT = "No story is available for a Words round."
+WORDS_NOT_ENOUGH_GLOSSES_TEXT = "Not enough glossed words to build a Words round."
 
 
 def is_allowed_origin(origin: str) -> bool:
@@ -186,6 +191,16 @@ class DeleteStoryRequest(BaseModel):
 	story_id: int
 
 
+class WordsRoundResponse(BaseModel):
+	story_id: int
+	story_title: str
+	direction: str
+	sentence_tokens: list[str]
+	goal_index: int
+	options: list[str]
+	answer: str
+
+
 def build_story_state(
 	settings: Settings,
 	generator: StoryGenerator,
@@ -235,6 +250,49 @@ def _story_or_404(settings: Settings, story_id: int | None) -> StoryPayload:
 	if story is None:
 		raise HTTPException(status_code=404, detail="Story not found")
 	return story
+
+
+def build_words_round(settings: Settings, database: Database) -> WordsRoundResponse:
+	playable_stories: list[
+		tuple[StorySummary, StoryPayload, list[tuple[list[str], list[int]]]]
+	] = []
+	for summary in database.list_stories():
+		story = database.get_story(summary.id)
+		if story is None:
+			continue
+		sentences: list[tuple[list[str], list[int]]] = []
+		for sentence in story.sentences:
+			tokens = tokenize(sentence.text)
+			word_indices = [index for index, token in enumerate(tokens) if normalize(token)]
+			if word_indices:
+				sentences.append((tokens, word_indices))
+		if sentences:
+			playable_stories.append((summary, story, sentences))
+	if not playable_stories:
+		raise HTTPException(status_code=404, detail=WORDS_NO_STORY_TEXT)
+	summary, story, sentences = random.choice(playable_stories)
+	tokens, word_indices = random.choice(sentences)
+	goal_index = random.choice(word_indices)
+	answer = tokens[goal_index]
+	distractors = database.random_gloss_tokens(
+		story.target_lang,
+		story.native_lang,
+		{normalize(answer)},
+		WORDS_DISTRACTOR_COUNT,
+	)
+	if len(distractors) < WORDS_DISTRACTOR_COUNT:
+		raise HTTPException(status_code=409, detail=WORDS_NOT_ENOUGH_GLOSSES_TEXT)
+	options = [answer, *distractors]
+	random.shuffle(options)
+	return WordsRoundResponse(
+		story_id=summary.id,
+		story_title=story.title,
+		direction=settings.direction,
+		sentence_tokens=tokens,
+		goal_index=goal_index,
+		options=options,
+		answer=answer,
+	)
 
 
 def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRouter:
@@ -355,5 +413,13 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		return build_story_state(
 			settings, generator, story, stories, selected_story_id(story, stories)
 		)
+
+	@router.get("/words/round", response_model=WordsRoundResponse)
+	def get_words_round() -> WordsRoundResponse:
+		database = Database(Path(settings.db_path))
+		try:
+			return build_words_round(settings, database)
+		finally:
+			database.close()
 
 	return router

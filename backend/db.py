@@ -1,10 +1,12 @@
 import logging
+import random
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from backend.schemas import StoryPayload, WordGloss
+from backend.text import normalize
 
 logger = logging.getLogger(__name__)
 
@@ -174,3 +176,30 @@ class Database:
 		except ValueError:
 			logger.exception("Corrupt gloss payload for %r", token)
 			return None
+
+	def random_gloss_tokens(
+		self,
+		target_lang: str,
+		native_lang: str,
+		exclude: set[str],
+		limit: int,
+	) -> list[str]:
+		if limit <= 0:
+			return []
+		try:
+			rows: list[tuple[str]] = self.connection.execute(
+				"SELECT DISTINCT token FROM glosses WHERE target_lang = ? AND native_lang = ?",
+				(target_lang, native_lang),
+			).fetchall()
+		except sqlite3.Error:
+			logger.exception("SQLite error while loading random gloss tokens")
+			return []
+		candidates: dict[str, str] = {}
+		for (token,) in rows:
+			normalized = normalize(token)
+			if not normalized or normalized in exclude:
+				continue
+			candidates.setdefault(normalized, token)
+		if len(candidates) <= limit:
+			return list(candidates.values())
+		return random.sample(list(candidates.values()), limit)
