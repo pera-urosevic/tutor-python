@@ -139,6 +139,25 @@ def test_get_story_unknown_id_returns_404(tmp_path: Path) -> None:
 	assert response.status_code == 404
 
 
+def test_get_story_only_lists_stories_in_the_configured_language(tmp_path: Path) -> None:
+	foreign = StoryPayload(
+		title="Matin pluvieux",
+		target_lang="fr",
+		native_lang="en",
+		sentences=[SentencePayload(text="Matin pluvieux et calme.", glosses=[])],
+	)
+	client = make_client(tmp_path, [foreign, make_story()])
+	ids = story_ids(tmp_path)
+
+	response = client.get("/api/story")
+
+	assert response.status_code == 200
+	payload = response.json()
+	assert payload["selected_story_id"] == ids[0]
+	assert [story["title"] for story in payload["stories"]] == ["El zorro"]
+	assert payload["story"]["title"] == "El zorro"
+
+
 def test_get_story_without_story_is_read_only(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

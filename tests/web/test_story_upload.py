@@ -156,6 +156,82 @@ def test_gloss_story_reglosses_only_unmatched_tokens(
 	]
 
 
+def test_gloss_story_caches_existing_glosses_without_lookup(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	settings = make_settings(tmp_path)
+
+	def unexpected_lookup(
+		_settings: Settings, _database: Database, _sentence: str, token: str
+	) -> WordGloss:
+		raise AssertionError(f"unexpected lookup for {token!r}")
+
+	monkeypatch.setattr(chains, "lookup_gloss", unexpected_lookup)
+	gloss = WordGloss(surface="Hola", lemma="hola", translation="hello", pos="interjection")
+	world = WordGloss(surface="mundo", lemma="mundo", translation="world", pos="noun")
+	story = StoryPayload(
+		title="T",
+		target_lang="es",
+		native_lang="en",
+		sentences=[SentencePayload(text="Hola mundo.", glosses=[gloss, world])],
+	)
+
+	gloss_story(settings, story)
+
+	database = Database(Path(settings.db_path))
+	try:
+		context_hash = chains.gloss_cache_key(settings, "Hola mundo.")
+		assert database.get_gloss("es", "en", "Hola", context_hash) == gloss
+		stored = database.get_gloss("es", "en", "mundo.", context_hash)
+		assert stored is not None
+		assert (stored.lemma, stored.translation, stored.pos) == ("mundo", "world", "noun")
+	finally:
+		database.close()
+
+
+def test_gloss_story_keeps_cached_glosses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	settings = make_settings(tmp_path)
+	context_hash = chains.gloss_cache_key(settings, "Hola mundo.")
+	cached_gloss = WordGloss(surface="Hola", lemma="hola", translation="cached", pos="noun")
+	database = Database(Path(settings.db_path))
+	try:
+		database.put_gloss("es", "en", "Hola", context_hash, cached_gloss)
+	finally:
+		database.close()
+
+	def unexpected_lookup(
+		_settings: Settings, _database: Database, _sentence: str, token: str
+	) -> WordGloss:
+		raise AssertionError(f"unexpected lookup for {token!r}")
+
+	monkeypatch.setattr(chains, "lookup_gloss", unexpected_lookup)
+	story = StoryPayload(
+		title="T",
+		target_lang="es",
+		native_lang="en",
+		sentences=[
+			SentencePayload(
+				text="Hola mundo.",
+				glosses=[
+					WordGloss(surface="Hola", lemma="hola", translation="fresh", pos="noun"),
+					WordGloss(surface="mundo", lemma="mundo", translation="world", pos="noun"),
+				],
+			)
+		],
+	)
+
+	gloss_story(settings, story)
+
+	database = Database(Path(settings.db_path))
+	try:
+		assert database.get_gloss("es", "en", "Hola", context_hash) == cached_gloss
+		stored = database.get_gloss("es", "en", "mundo.", context_hash)
+		assert stored is not None
+		assert stored.translation == "world"
+	finally:
+		database.close()
+
+
 def make_upload(content: bytes, filename: str = "cuento.txt") -> UploadFile:
 	return UploadFile(file=io.BytesIO(content), filename=filename)
 

@@ -12,11 +12,13 @@ from backend.text import normalize
 from backend.web.service import gloss_story
 
 
-def _story(title: str = "El gato") -> StoryPayload:
+def _story(
+	title: str = "El gato", target_lang: str = "es", native_lang: str = "en"
+) -> StoryPayload:
 	return StoryPayload(
 		title=title,
-		target_lang="es",
-		native_lang="en",
+		target_lang=target_lang,
+		native_lang=native_lang,
 		sentences=[
 			SentencePayload(
 				text="El gato duerme.",
@@ -204,6 +206,25 @@ def test_list_stories_is_newest_first(db: Database) -> None:
 
 def test_list_stories_is_empty_initially(db: Database) -> None:
 	assert db.list_stories() == []
+
+
+def test_latest_story_returns_newest_matching_language(db: Database) -> None:
+	db.save_story(_story("Spanish", target_lang="es", native_lang="en"))
+	db.save_story(_story("French", target_lang="fr", native_lang="en"))
+
+	assert db.latest_story() == _story("French", target_lang="fr", native_lang="en")
+	assert db.latest_story("es", "en") == _story("Spanish")
+	assert db.latest_story("es", "fr") is None
+
+
+def test_list_stories_filters_by_language(db: Database) -> None:
+	db.save_story(_story("Spanish", target_lang="es", native_lang="en"))
+	db.save_story(_story("French", target_lang="fr", native_lang="en"))
+
+	assert [summary.title for summary in db.list_stories("es", "en")] == ["Spanish"]
+	assert [summary.title for summary in db.list_stories("fr", "en")] == ["French"]
+	assert db.list_stories("de", "en") == []
+	assert [summary.title for summary in db.list_stories()] == ["French", "Spanish"]
 
 
 def test_get_story_by_id(db: Database) -> None:

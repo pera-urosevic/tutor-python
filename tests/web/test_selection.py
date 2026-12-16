@@ -43,8 +43,8 @@ def make_story() -> StoryPayload:
 def make_prefix_story() -> StoryPayload:
 	return StoryPayload(
 		title="Prefix story",
-		target_lang="xx",
-		native_lang="yy",
+		target_lang="es",
+		native_lang="en",
 		sentences=[
 			SentencePayload(
 				text="prefix.",

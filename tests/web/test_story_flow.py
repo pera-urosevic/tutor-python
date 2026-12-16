@@ -116,8 +116,8 @@ def test_generated_story_is_glossed_before_saving(
 	settings = make_settings(tmp_path)
 	story = StoryPayload(
 		title="T",
-		target_lang="xx",
-		native_lang="yy",
+		target_lang="es",
+		native_lang="en",
 		sentences=[
 			SentencePayload(
 				text="foo bar baz.",

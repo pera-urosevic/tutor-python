@@ -63,7 +63,7 @@ def verify_request_size(request: Request) -> None:
 def latest_story(settings: Settings) -> StoryPayload | None:
 	database = Database(Path(settings.db_path))
 	try:
-		return database.latest_story()
+		return database.latest_story(settings.target_lang, settings.native_lang)
 	finally:
 		database.close()
 
@@ -71,7 +71,7 @@ def latest_story(settings: Settings) -> StoryPayload | None:
 def story_summaries(settings: Settings) -> list[StorySummary]:
 	database = Database(Path(settings.db_path))
 	try:
-		return database.list_stories()
+		return database.list_stories(settings.target_lang, settings.native_lang)
 	finally:
 		database.close()
 
@@ -256,7 +256,7 @@ def build_words_round(settings: Settings, database: Database) -> WordsRoundRespo
 	playable_stories: list[
 		tuple[StorySummary, StoryPayload, list[tuple[list[str], list[int]]]]
 	] = []
-	for summary in database.list_stories():
+	for summary in database.list_stories(settings.target_lang, settings.native_lang):
 		story = database.get_story(summary.id)
 		if story is None:
 			continue
@@ -275,8 +275,8 @@ def build_words_round(settings: Settings, database: Database) -> WordsRoundRespo
 	goal_index = random.choice(word_indices)
 	answer = tokens[goal_index]
 	distractors = database.random_gloss_tokens(
-		story.target_lang,
-		story.native_lang,
+		settings.target_lang,
+		settings.native_lang,
 		{normalize(answer)},
 		WORDS_DISTRACTOR_COUNT,
 	)
@@ -404,8 +404,8 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		database = Database(Path(settings.db_path))
 		try:
 			database.delete_story(request.story_id)
-			story = database.latest_story()
-			stories = database.list_stories()
+			story = database.latest_story(settings.target_lang, settings.native_lang)
+			stories = database.list_stories(settings.target_lang, settings.native_lang)
 		finally:
 			database.close()
 		if story is None and generator.status != "error":

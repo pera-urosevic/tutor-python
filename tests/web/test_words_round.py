@@ -19,11 +19,13 @@ def keep_items(items: list[str]) -> None:
 	_ = items
 
 
-def make_story(title: str, texts: list[str]) -> StoryPayload:
+def make_story(
+	title: str, texts: list[str], target_lang: str = "es", native_lang: str = "en"
+) -> StoryPayload:
 	return StoryPayload(
 		title=title,
-		target_lang="es",
-		native_lang="en",
+		target_lang=target_lang,
+		native_lang=native_lang,
 		sentences=[SentencePayload(text=text, glosses=[]) for text in texts],
 	)
 
@@ -134,6 +136,46 @@ def test_round_returns_404_when_no_story_has_a_playable_word(tmp_path: Path) -> 
 
 	assert response.status_code == 404
 	assert response.json()["detail"] == WORDS_NO_STORY_TEXT
+
+
+def test_round_ignores_stories_in_another_language(tmp_path: Path) -> None:
+	client, _ = make_client(
+		tmp_path,
+		[
+			make_story(
+				"Matin pluvieux", ["Matin pluvieux et calme."], target_lang="fr", native_lang="en"
+			)
+		],
+		["perro", "gato", "casa", "mesa", "silla"],
+	)
+
+	response = client.get("/api/words/round")
+
+	assert response.status_code == 404
+	assert response.json()["detail"] == WORDS_NO_STORY_TEXT
+
+
+def test_round_uses_only_stories_in_the_configured_language(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	monkeypatch.setattr("backend.web.api.random.shuffle", keep_items)
+	client, _ = make_client(
+		tmp_path,
+		[
+			make_story(
+				"Matin pluvieux", ["Matin pluvieux et calme."], target_lang="fr", native_lang="en"
+			),
+			make_story("El zorro", ["El zorro corre."]),
+		],
+		["perro", "gato", "casa", "mesa", "silla"],
+	)
+
+	response = client.get("/api/words/round")
+
+	assert response.status_code == 200
+	payload = response.json()
+	assert payload["story_title"] == "El zorro"
+	assert payload["sentence_tokens"] == ["El", "zorro", "corre."]
 
 
 def test_round_returns_409_when_fewer_than_five_distractors_exist(tmp_path: Path) -> None:

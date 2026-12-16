@@ -42,6 +42,22 @@ class StorySummary:
 	created_at: str
 
 
+def _language_filter(
+	target_lang: str | None, native_lang: str | None
+) -> tuple[str, tuple[str, ...]]:
+	"""Build a WHERE clause matching the given language pair."""
+	conditions: list[str] = []
+	params: list[str] = []
+	if target_lang is not None:
+		conditions.append("target_lang = ?")
+		params.append(target_lang)
+	if native_lang is not None:
+		conditions.append("native_lang = ?")
+		params.append(native_lang)
+	clause = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+	return clause, tuple(params)
+
+
 class Database:
 	def __init__(self, path: Path) -> None:
 		self.path = path
@@ -81,10 +97,13 @@ class Database:
 		)
 		self.connection.commit()
 
-	def latest_story(self) -> StoryPayload | None:
+	def latest_story(
+		self, target_lang: str | None = None, native_lang: str | None = None
+	) -> StoryPayload | None:
+		clause, params = _language_filter(target_lang, native_lang)
 		try:
 			row: tuple[str] | None = self.connection.execute(
-				"SELECT payload_json FROM stories ORDER BY id DESC LIMIT 1"
+				f"SELECT payload_json FROM stories{clause} ORDER BY id DESC LIMIT 1", params
 			).fetchone()
 			if row is None:
 				return None
@@ -96,10 +115,13 @@ class Database:
 			logger.exception("Corrupt story payload in the database")
 			return None
 
-	def list_stories(self) -> list[StorySummary]:
+	def list_stories(
+		self, target_lang: str | None = None, native_lang: str | None = None
+	) -> list[StorySummary]:
+		clause, params = _language_filter(target_lang, native_lang)
 		try:
 			rows: list[tuple[int, str, str]] = self.connection.execute(
-				"SELECT id, title, created_at FROM stories ORDER BY id DESC"
+				f"SELECT id, title, created_at FROM stories{clause} ORDER BY id DESC", params
 			).fetchall()
 		except sqlite3.Error:
 			logger.exception("SQLite error while listing stories")

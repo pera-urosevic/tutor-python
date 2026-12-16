@@ -33,6 +33,10 @@ A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/) a
 
 ![README-2.png](README-2.png)
 
+### Example Words Quiz
+
+![README-3.png](README-3.png)
+
 ## Requirements
 
 - Python >= 3.15

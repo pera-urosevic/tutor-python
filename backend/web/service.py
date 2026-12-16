@@ -188,6 +188,15 @@ def count_new_words(story: StoryPayload) -> int:
 	return len(new_words)
 
 
+def _cache_gloss(
+	settings: Settings, database: Database, sentence: str, token: str, gloss: WordGloss
+) -> None:
+	"""Store a gloss in the cache unless this word/context pair is already cached."""
+	context_hash = chains.gloss_cache_key(settings, sentence)
+	if database.get_gloss(settings.target_lang, settings.native_lang, token, context_hash) is None:
+		database.put_gloss(settings.target_lang, settings.native_lang, token, context_hash, gloss)
+
+
 def gloss_story(settings: Settings, story: StoryPayload) -> StoryPayload:
 	"""Gloss every word of every sentence so reading needs no lazy lookup."""
 	processed: list[SentencePayload] = []
@@ -199,23 +208,27 @@ def gloss_story(settings: Settings, story: StoryPayload) -> StoryPayload:
 			index = _gloss_index(glosses)
 			for token in tokenize(sentence.text):
 				surface = normalize(token)
-				if not surface or _resolve_gloss(glosses, index, token) is not None:
+				if not surface:
 					continue
-				gloss = cached.get(surface)
+				gloss = _resolve_gloss(glosses, index, token)
 				if gloss is None:
-					gloss = lookup_missing_gloss(settings, database, sentence.text, token)
+					gloss = cached.get(surface)
 					if gloss is None:
-						continue
-					cached[surface] = gloss
-				added = WordGloss(
-					surface=token,
-					lemma=gloss.lemma,
-					translation=gloss.translation,
-					pos=gloss.pos,
-					pronunciation=gloss.pronunciation,
-				)
-				glosses.append(added)
-				index.setdefault(surface, added)
+						gloss = lookup_missing_gloss(settings, database, sentence.text, token)
+						if gloss is None:
+							continue
+						cached[surface] = gloss
+					added = WordGloss(
+						surface=token,
+						lemma=gloss.lemma,
+						translation=gloss.translation,
+						pos=gloss.pos,
+						pronunciation=gloss.pronunciation,
+					)
+					glosses.append(added)
+					index.setdefault(surface, added)
+					gloss = added
+				_cache_gloss(settings, database, sentence.text, token, gloss)
 			processed.append(SentencePayload(text=sentence.text, glosses=glosses))
 	finally:
 		database.close()
