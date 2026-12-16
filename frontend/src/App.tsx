@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
 	deleteStory,
 	fetchStory,
@@ -6,6 +6,7 @@ import {
 	uploadStory,
 	type SentenceResponse,
 } from "./api";
+import LandingPage from "./components/LandingPage";
 import StoryBody from "./components/StoryBody";
 import StoryHeader from "./components/StoryHeader";
 import { useStoryState } from "./hooks/useStoryState";
@@ -14,7 +15,7 @@ import { useWordSelection } from "./hooks/useWordSelection";
 
 const EMPTY_SENTENCES: SentenceResponse[] = [];
 
-export default function App() {
+function StoriesView() {
 	const { storyState, pendingCount, buttonsDisabled, isGenerating, runStoryMutation } =
 		useStoryState();
 
@@ -109,4 +110,14 @@ export default function App() {
 			</div>
 		</main>
 	);
+}
+
+export default function App() {
+	const [showStories, setShowStories] = useState(false);
+
+	if (!showStories) {
+		return <LandingPage onOpenStories={() => setShowStories(true)} />;
+	}
+
+	return <StoriesView />;
 }

@@ -89,6 +89,12 @@ async function advanceTimers(milliseconds: number): Promise<void> {
 	});
 }
 
+function renderStories() {
+	const result = render(<App />);
+	fireEvent.click(screen.getByRole("link", { name: "Stories" }));
+	return result;
+}
+
 describe("App", () => {
 	afterEach(() => {
 		cleanup();
@@ -100,9 +106,25 @@ describe("App", () => {
 		});
 	});
 
+	it("shows the landing page first and does not fetch until Stories is clicked", async () => {
+		const { fetchMock } = stubFetch(async () => okResponse(selectResponse()));
+		const { container } = render(<App />);
+
+		expect(screen.getByRole("heading", { name: "Tutor" })).toBeInTheDocument();
+		expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Stories" })).toBeInTheDocument();
+		expect(container.querySelector(".reader")).not.toBeInTheDocument();
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByRole("link", { name: "Stories" }));
+
+		expect(await screen.findByRole("heading", { name: "Test story" })).toBeInTheDocument();
+		expect(fetchMock).toHaveBeenCalledWith("/api/story");
+	});
+
 	it("renders every token and marks only the clicked word selected", async () => {
 		const { fetchMock, selectRequests } = stubFetch(async () => okResponse(selectResponse()));
-		const { container } = render(<App />);
+		const { container } = renderStories();
 
 		expect(await screen.findByRole("heading", { name: "Test story" })).toBeInTheDocument();
 		expect(fetchMock).toHaveBeenCalledWith("/api/story");
@@ -142,7 +164,7 @@ describe("App", () => {
 
 	it("renders a gloss response as inspector.html does", async () => {
 		stubFetch(async () => okResponse(selectResponse()));
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByText("monde"));
@@ -182,7 +204,7 @@ describe("App", () => {
 				}),
 			),
 		);
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByText("monde"));
@@ -200,7 +222,7 @@ describe("App", () => {
 	it("shows the loading class while a lookup is in flight, keeping the previous content", async () => {
 		const pending = deferred<FetchResponse>();
 		stubFetch(() => pending.promise);
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByText("monde"));
@@ -219,7 +241,7 @@ describe("App", () => {
 			async () => okResponse(selectResponse()),
 			{ ...readyState, selected_story_id: null },
 		);
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		expect(container.querySelector("#word-0-1")).not.toHaveAttribute("data-story");
@@ -250,7 +272,7 @@ describe("App", () => {
 			throw new Error(`Unexpected fetch: ${String(url)}`);
 		});
 		vi.stubGlobal("fetch", fetchMock);
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByText("monde"));
@@ -266,7 +288,7 @@ describe("App", () => {
 
 	it("moves the selection with arrows and n/p with wrap-around, clears with Escape, and ignores keys from text entries", async () => {
 		const { selectRequests } = stubFetch(async (request) => okResponse(glossForRequest(request)));
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		const selectedId = () => container.querySelector(".word.selected")?.id ?? null;
@@ -320,7 +342,7 @@ describe("App", () => {
 
 	it("ignores shortcuts with ctrl, meta, or alt modifiers", async () => {
 		const { selectRequests } = stubFetch(async (request) => okResponse(glossForRequest(request)));
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.keyDown(document.body, { key: "ArrowRight" });
@@ -341,7 +363,7 @@ describe("App", () => {
 			story: readyState.story === null ? null : { ...readyState.story, sentences: [] },
 		};
 		stubFetch(async () => okResponse(selectResponse()), emptyStoryState);
-		render(<App />);
+		renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false);
@@ -354,7 +376,7 @@ describe("App", () => {
 			pendingLookups.push(pending);
 			return pending.promise;
 		});
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByText("Bonjour"));
@@ -407,7 +429,7 @@ describe("App", () => {
 		stubFetch(async () => {
 			throw new Error("network down");
 		});
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByText("monde"));
@@ -419,7 +441,7 @@ describe("App", () => {
 
 	it("shows the lookup error without links when the fetch returns non-OK", async () => {
 		stubFetch(async () => ({ ok: false, status: 500, json: async () => ({}) }));
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByText("monde"));
@@ -432,7 +454,7 @@ describe("App", () => {
 
 	it("renders the generating state with no reader or inspector", async () => {
 		stubStoryFetch(async () => okResponse(generatingState));
-		const { container } = render(<App />);
+		const { container } = renderStories();
 
 		expect(await screen.findByText("Generating story...")).toBeInTheDocument();
 		expect(container.querySelector(".generating")).toBeInTheDocument();
@@ -448,7 +470,7 @@ describe("App", () => {
 		const { getStoryCallCount } = stubStoryFetch(async (callIndex) =>
 			okResponse(payloads[Math.min(callIndex, payloads.length - 1)]),
 		);
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await advanceTimers(0);
 
 		expect(screen.getByText("Generating story...")).toBeInTheDocument();
@@ -478,7 +500,7 @@ describe("App", () => {
 		const { regenerateRequests, getStoryCallCount } = stubStoryFetch(async (callIndex) =>
 			okResponse(payloads[Math.min(callIndex, payloads.length - 1)]),
 		);
-		render(<App />);
+		renderStories();
 		await advanceTimers(0);
 
 		expect(regenerateRequests).toEqual([{}]);
@@ -496,7 +518,7 @@ describe("App", () => {
 			async (callIndex) => okResponse(payloads[Math.min(callIndex, payloads.length - 1)]),
 			async () => ({ ok: false, status: 409, json: async () => ({ detail: "running" }) }),
 		);
-		render(<App />);
+		renderStories();
 		await advanceTimers(0);
 
 		expect(regenerateRequests).toEqual([{}]);
@@ -506,7 +528,7 @@ describe("App", () => {
 	it("stops polling on unmount", async () => {
 		vi.useFakeTimers();
 		const { getStoryCallCount } = stubStoryFetch(async () => okResponse(generatingState));
-		const { unmount } = render(<App />);
+		const { unmount } = renderStories();
 		await advanceTimers(0);
 		expect(getStoryCallCount()).toBe(1);
 
@@ -527,7 +549,7 @@ describe("App", () => {
 			}
 			return okResponse(generatingState);
 		});
-		render(<App />);
+		renderStories();
 		await advanceTimers(0);
 		expect(screen.getByText("Generating story...")).toBeInTheDocument();
 
@@ -550,7 +572,7 @@ describe("App", () => {
 
 	it("renders the error state with an enabled Try again button", async () => {
 		stubStoryFetch(async () => okResponse(errorState));
-		const { container } = render(<App />);
+		const { container } = renderStories();
 
 		const button = await screen.findByRole("button", { name: "Try again" });
 		expect(container.querySelector(".story-error")).toHaveAttribute("role", "alert");
@@ -568,7 +590,7 @@ describe("App", () => {
 		const { fetchMock, regenerateRequests, getStoryCallCount } = stubStoryFetch(
 			async (callIndex) => okResponse(callIndex === 0 ? errorState : readyState),
 		);
-		render(<App />);
+		renderStories();
 		await advanceTimers(0);
 
 		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -596,7 +618,7 @@ describe("App", () => {
 			async () => okResponse(errorState),
 			() => pendingRegenerate.promise,
 		);
-		render(<App />);
+		renderStories();
 		await advanceTimers(0);
 
 		const button = screen.getByRole("button", { name: "Try again" });
@@ -620,7 +642,7 @@ describe("App", () => {
 			target_lang: "de",
 			native_lang: "it",
 		});
-		render(<App />);
+		renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		expect(screen.getByText("fr ⇒ en")).toBeInTheDocument();
@@ -633,7 +655,7 @@ describe("App", () => {
 			target_lang: "de",
 			native_lang: "it",
 		});
-		render(<App />);
+		renderStories();
 
 		expect(await screen.findByText("de ⇒ it")).toBeInTheDocument();
 	});
@@ -643,7 +665,7 @@ describe("App", () => {
 			async () => okResponse(readyState),
 			async () => okResponse(readyState),
 		);
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.change(container.querySelector("#story-topic") as Element, {
@@ -669,7 +691,7 @@ describe("App", () => {
 			throw new Error(`Unexpected fetch: ${String(url)}`);
 		});
 		vi.stubGlobal("fetch", fetchMock);
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		const file = new File(["Bonjour monde."], "story.txt", { type: "text/plain" });
@@ -699,7 +721,7 @@ describe("App", () => {
 			throw new Error(`Unexpected fetch: ${String(url)}`);
 		});
 		vi.stubGlobal("fetch", fetchMock);
-		render(<App />);
+		renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.change(screen.getByLabelText("Saved stories"), { target: { value: "2" } });
@@ -722,7 +744,7 @@ describe("App", () => {
 			throw new Error(`Unexpected fetch: ${String(url)}`);
 		});
 		vi.stubGlobal("fetch", fetchMock);
-		render(<App />);
+		renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByRole("button", { name: "Remove" }));
@@ -748,7 +770,7 @@ describe("App", () => {
 			throw new Error(`Unexpected fetch: ${String(url)}`);
 		});
 		vi.stubGlobal("fetch", fetchMock);
-		render(<App />);
+		renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.click(screen.getByRole("button", { name: "Remove" }));
@@ -768,7 +790,7 @@ describe("App", () => {
 			story: null,
 			upload_error: "Could not read that file.",
 		});
-		const { container } = render(<App />);
+		const { container } = renderStories();
 
 		const alert = await screen.findByRole("alert");
 		expect(container.querySelector(".story-upload-error")).toBe(alert);
@@ -785,7 +807,7 @@ describe("App", () => {
 			...readyState,
 			upload_error: "Could not read that file.",
 		});
-		const { container } = render(<App />);
+		const { container } = renderStories();
 
 		await screen.findByRole("heading", { name: "Test story" });
 
@@ -816,7 +838,7 @@ describe("App", () => {
 			throw new Error(`Unexpected fetch: ${String(url)}`);
 		});
 		vi.stubGlobal("fetch", fetchMock);
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		const file = new File(["Bonjour monde."], "story.txt", { type: "text/plain" });
@@ -849,19 +871,19 @@ describe("App", () => {
 
 	it("renders the translation practice only for a ready story", async () => {
 		stubFetch(async () => okResponse(selectResponse()));
-		const ready = render(<App />);
+		const ready = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 		expect(ready.container.querySelector(".translation-practice")).toBeInTheDocument();
 		ready.unmount();
 
 		stubFetch(async () => okResponse(selectResponse()), generatingState);
-		const generating = render(<App />);
+		const generating = renderStories();
 		expect(await screen.findByText("Generating story...")).toBeInTheDocument();
 		expect(generating.container.querySelector(".translation-practice")).not.toBeInTheDocument();
 		generating.unmount();
 
 		stubFetch(async () => okResponse(selectResponse()), errorState);
-		const error = render(<App />);
+		const error = renderStories();
 		expect(await screen.findByText("Could not generate a story.")).toBeInTheDocument();
 		expect(error.container.querySelector(".translation-practice")).not.toBeInTheDocument();
 	});
@@ -879,7 +901,7 @@ describe("App", () => {
 			throw new Error(`Unexpected fetch: ${String(url)}`);
 		});
 		vi.stubGlobal("fetch", fetchMock);
-		const { container } = render(<App />);
+		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
 		fireEvent.change(container.querySelector("#translation-input") as Element, {
