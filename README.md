@@ -2,15 +2,17 @@
 
 ![README-logo.png](README-logo.png)
 
-A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/) and a [React](https://react.dev/) frontend (Vite + TypeScript). It generates short stories in your target language, lets you read them word by word, glosses every word when the story is generated or uploaded, and gives feedback on your translation.
+A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/) and a [React](https://react.dev/) frontend (Vite + TypeScript). It generates short stories in your target language, lets you read them word by word, glosses every word when the story is generated or uploaded, gives feedback on your translation, and includes a Words mode for guessing missing words in story sentences.
 
 - Stories are generated with LangChain using an OpenAI-compatible chat model.
 - Stories and glosses are persisted in SQLite.
 - Translation practice is reviewed by the same chat model.
+- Words rounds reuse saved stories and highlight one missing word with five gloss-cache distractors.
 - Developed with [Qwen4-35B-A3B](https://huggingface.co/blog/qwen4), [OpenCode](https://opencode.ai/), and [plan & develop skills](https://github.com/pera-urosevic/skills)
 
 ## Interaction
 
+- Start on the landing page and choose **Stories** or **Words** from the menu.
 - Click a word to select it and show its gloss in the inspector.
 - Use the arrow keys (or `n` / `p`) to move the selection word by word.
 - Press `Escape` to clear the selection.
@@ -19,6 +21,7 @@ A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/) a
 - The inspector links the selected word and its sentence to `lookup_url`, including when a gloss is missing.
 - Type your translation below the story and press **Check**: the previous feedback is cleared and the verdict plus corrections appear below the button.
 - The theme follows your desktop light/dark preference.
+- In **Words**, choose the word that completes the underlined sentence; a wrong choice is disabled with negative feedback, while a correct choice fills the blank and automatically advances to the next round after a short delay.
 
 ## Screenshots
 

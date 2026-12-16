@@ -1,12 +1,13 @@
 interface LandingPageProps {
 	onOpenStories: () => void;
+	onOpenWords: () => void;
 }
 
-export default function LandingPage({ onOpenStories }: LandingPageProps) {
+export default function LandingPage({ onOpenStories, onOpenWords }: LandingPageProps) {
 	return (
-		<main className="page">
+		<main className="page landing-page">
 			<h1>Tutor</h1>
-			<nav aria-label="Main">
+			<nav className="landing-menu" aria-label="Main">
 				<a
 					href="#stories"
 					onClick={(event) => {
@@ -15,6 +16,15 @@ export default function LandingPage({ onOpenStories }: LandingPageProps) {
 					}}
 				>
 					Stories
+				</a>
+				<a
+					href="#words"
+					onClick={(event) => {
+						event.preventDefault();
+						onOpenWords();
+					}}
+				>
+					Words
 				</a>
 			</nav>
 		</main>

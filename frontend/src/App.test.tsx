@@ -113,6 +113,7 @@ describe("App", () => {
 		expect(screen.getByRole("heading", { name: "Tutor" })).toBeInTheDocument();
 		expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
 		expect(screen.getByRole("link", { name: "Stories" })).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Words" })).toBeInTheDocument();
 		expect(container.querySelector(".reader")).not.toBeInTheDocument();
 		expect(fetchMock).not.toHaveBeenCalled();
 
@@ -120,6 +121,33 @@ describe("App", () => {
 
 		expect(await screen.findByRole("heading", { name: "Test story" })).toBeInTheDocument();
 		expect(fetchMock).toHaveBeenCalledWith("/api/story");
+	});
+
+	it("opens Words mode from the landing page without fetching a story", async () => {
+		const round = {
+			story_id: 1,
+			story_title: "Test story",
+			direction: "ltr",
+			sentence_tokens: ["Bonjour", "monde", "."],
+			goal_index: 1,
+			options: ["monde", "chat", "chien", "maison", "table", "chaise"],
+			answer: "monde",
+		};
+		const fetchMock = vi.fn(async (url: unknown) => {
+			if (url === "/api/words/round") {
+				return okResponse(round);
+			}
+			throw new Error(`Unexpected fetch: ${String(url)}`);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		render(<App />);
+
+		fireEvent.click(screen.getByRole("link", { name: "Words" }));
+
+		expect(await screen.findByText("Round 1")).toBeInTheDocument();
+		expect(await screen.findByRole("button", { name: "monde" })).toBeInTheDocument();
+		expect(fetchMock).toHaveBeenCalledWith("/api/words/round");
+		expect(fetchMock).not.toHaveBeenCalledWith("/api/story");
 	});
 
 	it("renders every token and marks only the clicked word selected", async () => {

@@ -50,7 +50,8 @@ class StoryPayload(BaseModel):
 
 ### 2. Interactive Web Rendering (FastAPI + React)
 
-- **Main pane:** the React app renders the story from `/api/story` as word spans. Clicking a word selects it. The story state is `idle` when there is no story and nothing is generating (the pane shows an empty message), `generating` only while a generation or glossing thread runs, `error` when it failed, and `ready` when a story is available.
+- **Main pane:** the landing page shows a menu with Stories and Words links; opening Stories mounts the reader, which renders the story from `/api/story` as word spans. Clicking a word selects it. The story state is `idle` when there is no story and nothing is generating (the pane shows an empty message), `generating` only while a generation or glossing thread runs, `error` when it failed, and `ready` when a story is available.
+- **Words mode:** the Words menu item mounts a round view that fetches `/api/words/round`. It shows "Round N", the sentence with the goal token replaced by an underline, and the six shuffled option buttons. A wrong pick shows negative feedback and disables that button; a correct pick fills the blank with the answer, shows positive feedback, disables all options, and after 1000 ms loads and increments to the next round. Loading shows a message, fetch failures show an alert with Retry, stale responses are ignored, and unmounting clears the pending timer and ignores late responses.
 - **Cursor:** `left`/`right` arrows (also `n`/`p`) move word by word, wrapping at the ends; `Escape` clears the selection.
 - **Inspector sidebar:** shows `lemma`, contextual `translation`, `pos`, and `pronunciation`. Selecting a word posts to `/api/select`, and the inspector renders the JSON response.
 - Word highlighting is driven by the selected word in the browser so the reader and inspector stay in sync.

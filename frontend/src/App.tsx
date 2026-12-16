@@ -9,6 +9,7 @@ import {
 import LandingPage from "./components/LandingPage";
 import StoryBody from "./components/StoryBody";
 import StoryHeader from "./components/StoryHeader";
+import WordsMode from "./components/WordsMode";
 import { useStoryState } from "./hooks/useStoryState";
 import { useWordNavigation } from "./hooks/useWordNavigation";
 import { useWordSelection } from "./hooks/useWordSelection";
@@ -113,10 +114,19 @@ function StoriesView() {
 }
 
 export default function App() {
-	const [showStories, setShowStories] = useState(false);
+	const [view, setView] = useState<"landing" | "stories" | "words">("landing");
 
-	if (!showStories) {
-		return <LandingPage onOpenStories={() => setShowStories(true)} />;
+	if (view === "landing") {
+		return (
+			<LandingPage
+				onOpenStories={() => setView("stories")}
+				onOpenWords={() => setView("words")}
+			/>
+		);
+	}
+
+	if (view === "words") {
+		return <WordsMode />;
 	}
 
 	return <StoriesView />;

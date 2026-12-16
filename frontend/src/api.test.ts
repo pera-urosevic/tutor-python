@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkTranslation, fetchStory, selectWord, type StoryStateResponse } from "./api";
+import {
+	checkTranslation,
+	fetchStory,
+	fetchWordsRound,
+	selectWord,
+	type StoryStateResponse,
+} from "./api";
 
 const readyState: StoryStateResponse = {
 	state: "ready",
@@ -23,6 +29,16 @@ interface FetchResponse {
 	status: number;
 	json: () => Promise<unknown>;
 }
+
+const wordsRound = {
+	story_id: 1,
+	story_title: "Test story",
+	direction: "ltr",
+	sentence_tokens: ["Bonjour", "monde", "."],
+	goal_index: 1,
+	options: ["monde", "chat", "chien", "maison", "table", "chaise"],
+	answer: "monde",
+};
 
 function okResponse(payload: unknown): FetchResponse {
 	return { ok: true, status: 200, json: async () => payload };
@@ -85,5 +101,23 @@ describe("api", () => {
 		await expect(checkTranslation({ translation: "Bonjour." })).rejects.toThrow(
 			"Malformed TranslationCheckResponse payload",
 		);
+	});
+
+	it("resolves a valid Words round", async () => {
+		stubFetch(okResponse(wordsRound));
+
+		await expect(fetchWordsRound()).resolves.toEqual(wordsRound);
+	});
+
+	it("rejects a malformed Words round payload", async () => {
+		stubFetch(okResponse({ ...wordsRound, options: ["monde"] }));
+
+		await expect(fetchWordsRound()).rejects.toThrow("Malformed WordsRoundResponse payload");
+	});
+
+	it("rejects with the Words endpoint message on a non-OK response", async () => {
+		stubFetch({ ok: false, status: 409, json: async () => ({}) });
+
+		await expect(fetchWordsRound()).rejects.toThrow("Failed to load Words round: 409");
 	});
 });

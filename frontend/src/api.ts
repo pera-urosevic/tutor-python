@@ -31,6 +31,16 @@ export interface StoryStateResponse {
 	upload_error: string | null;
 }
 
+export interface WordsRoundResponse {
+	story_id: number;
+	story_title: string;
+	direction: string;
+	sentence_tokens: string[];
+	goal_index: number;
+	options: string[];
+	answer: string;
+}
+
 export interface WordGlossResponse {
 	surface: string;
 	lemma: string;
@@ -116,6 +126,10 @@ function isNullableRecord(value: unknown): value is Record<string, unknown> | nu
 	return value === null || isRecord(value);
 }
 
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
 function isStoryStateResponse(value: unknown): value is StoryStateResponse {
 	if (!isRecord(value)) {
 		return false;
@@ -158,6 +172,28 @@ function isTranslationCheckResponse(value: unknown): value is TranslationCheckRe
 	return isNullableRecord(value.feedback) && isNullableString(value.error);
 }
 
+function isWordsRoundResponse(value: unknown): value is WordsRoundResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return (
+		typeof value.story_id === "number" &&
+		typeof value.story_title === "string" &&
+		typeof value.direction === "string" &&
+		isStringArray(value.sentence_tokens) &&
+		value.sentence_tokens.length > 0 &&
+		typeof value.goal_index === "number" &&
+		Number.isInteger(value.goal_index) &&
+		value.goal_index >= 0 &&
+		value.goal_index < value.sentence_tokens.length &&
+		isStringArray(value.options) &&
+		value.options.length === 6 &&
+		typeof value.answer === "string" &&
+		value.answer === value.sentence_tokens[value.goal_index] &&
+		value.options.includes(value.answer)
+	);
+}
+
 function parseStoryState(value: unknown): StoryStateResponse {
 	if (!isStoryStateResponse(value)) {
 		throw new Error("Malformed StoryStateResponse payload");
@@ -175,6 +211,13 @@ function parseSelectResponse(value: unknown): SelectResponse {
 function parseTranslationCheckResponse(value: unknown): TranslationCheckResponse {
 	if (!isTranslationCheckResponse(value)) {
 		throw new Error("Malformed TranslationCheckResponse payload");
+	}
+	return value;
+}
+
+function parseWordsRoundResponse(value: unknown): WordsRoundResponse {
+	if (!isWordsRoundResponse(value)) {
+		throw new Error("Malformed WordsRoundResponse payload");
 	}
 	return value;
 }
@@ -237,4 +280,10 @@ export async function checkTranslation(
 	})
 		.then(parseTranslationCheckResponse)
 		.catch(withEndpointMessage("Failed to check translation"));
+}
+
+export async function fetchWordsRound(): Promise<WordsRoundResponse> {
+	return request<unknown>("/api/words/round")
+		.then(parseWordsRoundResponse)
+		.catch(withEndpointMessage("Failed to load Words round"));
 }
