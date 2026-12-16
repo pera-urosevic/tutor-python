@@ -1,4 +1,4 @@
-# Filter langsmith deprecation warning from pytest
+# Filter langsmith deprecation warning from pytest [DONE]
 
 ## Description
 
@@ -10,8 +10,8 @@
 
 ## Checklist
 
-- [ ] Add `filterwarnings` under `[tool.pytest.ini_options]` in `pyproject.toml` with `"ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:langsmith"`
-- [ ] Run `uv run pytest -q` and confirm the warnings summary is gone
+- [x] Add `filterwarnings` under `[tool.pytest.ini_options]` in `pyproject.toml` with `"ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:langsmith"`
+- [x] Run `uv run pytest -q` and confirm the warnings summary is gone
 
 ## Verification
 
@@ -25,3 +25,4 @@
 - The warning text is `'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead`.
 - The filter has already been applied locally, so check `pyproject.toml` first and do not add a duplicate entry.
 - The test count may change over time; the key expectation is zero warnings.
+- Applied: `filterwarnings` with the langsmith-scoped deprecation filter is in `[tool.pytest.ini_options]`; `uv run pytest -q` → 214 passed, no warnings summary.

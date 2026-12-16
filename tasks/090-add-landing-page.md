@@ -1,4 +1,4 @@
-# Add landing page
+# Add landing page [DONE]
 
 ## Description
 
@@ -34,3 +34,4 @@ Add a landing page that renders first and shows a menu with a single "Stories" l
 - Checks: `npm --prefix frontend test` → 80 passed (9 files); `npm --prefix frontend run typecheck` → exit 0; `npm --prefix frontend run lint` → exit 0; `uv run ruff check .` → passed; `uv run ruff format --check .` → 124 files formatted; `uv run pyright .` → 0 errors, 0 warnings.
 - Pending: manual browser confirmation of the landing menu and Stories navigation before marking DONE.
 - Follow-up: updated `README.md` Interaction section with the landing page menu and Words mode.
+- DONE: manual browser check confirmed by the user; marked complete.

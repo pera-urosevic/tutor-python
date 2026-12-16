@@ -1,4 +1,4 @@
-# Words options: flex wrap with content-sized buttons
+# Words options: flex wrap with content-sized buttons [DONE]
 
 ## Description
 
@@ -10,10 +10,10 @@ Lay out the Words answer options with flexbox instead of a fixed-column grid, so
 
 ## Checklist
 
-- [ ] Replace `display: grid` and `grid-template-columns` in `.words-options` with `display: flex` and `flex-wrap: wrap`
-- [ ] Center the rows with `justify-content: center` and keep `gap: 0.5rem`
-- [ ] Keep the `max-width: 40rem` cap so wrapping still happens on wide screens
-- [ ] Confirm the buttons keep their natural content width (no flex-grow/shrink rules added)
+- [x] Replace `display: grid` and `grid-template-columns` in `.words-options` with `display: flex` and `flex-wrap: wrap`
+- [x] Center the rows with `justify-content: center` and keep `gap: 0.5rem`
+- [x] Keep the `max-width: 40rem` cap so wrapping still happens on wide screens
+- [x] Confirm the buttons keep their natural content width (no flex-grow/shrink rules added)
 
 ## Verification
 
@@ -24,3 +24,5 @@ Lay out the Words answer options with flexbox instead of a fixed-column grid, so
 ## Notes
 
 Do not change the `.words-option` button styles (hover, disabled, correct/wrong states) or any other class in the file.
+
+- Applied: `.words-options` uses `display: flex;`, `flex-wrap: wrap;`, `justify-content: center;`, `gap: 0.5rem;`, and `max-width: 40rem;`, and `.words-option` has no flex-grow/shrink; the verification `sed` command shows all four expected declarations.

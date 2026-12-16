@@ -10,9 +10,9 @@
 Backend:
 
 - Run `uv run pytest`
-- Run `ruff check .`
-- Run `ruff format --check .`
-- Run `pyright .`
+- Run `uv run ruff check .`
+- Run `uv run ruff format --check .`
+- Run `uv run pyright .`
 
 Frontend (run `pnpm -C frontend install` first on a fresh clone):
 
@@ -25,5 +25,5 @@ All commands must complete with no errors or warnings.
 ## Notes
 
 - Follow the existing project configuration in `pyproject.toml`.
-- Prefer the primary interpreter `/usr/bin/python3` for local execution and type checking; use `uv run` for tests and dependency-related commands.
+- Use `uv run` for all backend commands (tests, linting, type checking); bare `ruff`/`pyright` resolve to an interpreter without the project dependencies and fail.
 - Keep generated code formatted with tabs and double quotes, as configured by Ruff.

@@ -124,7 +124,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - **Isolated and fast:** LLM calls are mocked or faked. The suite needs no network and no model server.
 - **Fixtures:** SQLite tests use a temporary database from pytest's `tmp_path`; configuration tests isolate `HOME` and `TUTOR_*` variables with `monkeypatch`.
 - **UI:** FastAPI routes and the JSON API are exercised with `httpx`/`TestClient`; the React components with Vitest and Testing Library.
-- **Required checks for every task:** `uv run pytest`, `ruff check .`, `ruff format --check .`, and `pyright .`.
+- **Required checks for every task:** `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, and `uv run pyright .`.
 
 ## Module Layout
 

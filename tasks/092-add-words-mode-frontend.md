@@ -1,4 +1,4 @@
-# Add Words mode frontend
+# Add Words mode frontend [DONE]
 
 ## Description
 
@@ -44,3 +44,4 @@ Add the Words learning mode to the frontend and expose it from the landing-page 
 - Checks: `npm --prefix frontend test` → 91 passed (10 files); `npm --prefix frontend run typecheck` → exit 0; `npm --prefix frontend run lint` → exit 0; `uv run ruff check .` → passed; `uv run ruff format --check .` → 125 files formatted; `uv run pyright .` → 0 errors, 0 warnings. Rebuilt `backend/web/static/react/` with `npm --prefix frontend run build` for manual testing.
 - Pending: manual browser confirmation of Words rounds before marking DONE.
 - Follow-up: updated `README.md` Interaction section with the landing page menu and Words mode.
+- DONE: marked complete on user instruction; automated checks pass (`pnpm -C frontend run test` → 93 passed, typecheck, lint, `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright .`).

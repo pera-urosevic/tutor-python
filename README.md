@@ -78,7 +78,7 @@ uv run python -m backend
 Settings are resolved in three layers, each overriding the previous one:
 
 1. Built-in defaults (see the table below).
-2. The TOML file at `~/.config/tutor/config.toml`. All keys are optional; top-level string values are read (numbers are also accepted for `llm_timeout`), and unknown keys or other value types are ignored.
+2. The TOML file at `~/.config/tutor/config.toml`. All keys are optional; top-level string values are read (numbers are also accepted for `llm_timeout`), except `ai_key`, which is never read from the file; unknown keys or other value types are ignored.
 3. Environment variables named `TUTOR_<SETTING>` (the setting name in uppercase), one per setting.
 
 For example:
@@ -94,9 +94,10 @@ llm_timeout = 300
 Notes:
 
 - `direction` and `level` are validated: an invalid value raises `ValueError` at startup instead of being silently ignored.
-- `llm_timeout` is the per-request timeout in seconds for chat model calls; the retry budget for glossing and translation checking is twice that. It must be a positive number.
+- `llm_timeout` is the per-request timeout in seconds for chat model calls; the retry budget for glossing and translation checking is twice that. It must be a positive number; an invalid value raises `ValueError` at startup.
 - `db_path` supports `~`, which is expanded to your home directory. Its parent directory is created automatically on first run.
-- Story generation, glossing, and translation checking call an OpenAI-compatible endpoint (`chat_model` names the server-side model, the provider is always `openai`). Authentication sends `ai_key` to the endpoint; it defaults to the `AI_API_KEY` environment variable.
+- Story generation, glossing, and translation checking call an OpenAI-compatible endpoint (`chat_model` names the server-side model, the provider is always `openai`). Authentication sends `ai_key` to the endpoint; it defaults to the `AI_API_KEY` environment variable, and is never read from the config file.
+- `ai_url` and `ai_key` are validated at startup: the `tutor` entry point exits with a clear message when either is missing.
 
 | Setting       | Environment variable | Default                                     | Description                                                                                                                                                                     |
 | ------------- | -------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,6 +126,14 @@ Run linting and type checking:
 uv run ruff check .
 uv run ruff format --check .
 uv run pyright .
+```
+
+Frontend checks (after `pnpm -C frontend install`):
+
+```bash
+pnpm -C frontend run test
+pnpm -C frontend run typecheck
+pnpm -C frontend run lint
 ```
 
 ## About the project
