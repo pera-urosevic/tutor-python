@@ -110,7 +110,7 @@ describe("App", () => {
 		const { fetchMock } = stubFetch(async () => okResponse(selectResponse()));
 		const { container } = render(<App />);
 
-		expect(screen.getByRole("heading", { name: "Tutor" })).toBeInTheDocument();
+		expect(screen.getByText("Learn a language, one word at a time.")).toBeInTheDocument();
 		expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
 		expect(screen.getByRole("link", { name: "Stories" })).toBeInTheDocument();
 		expect(screen.getByRole("link", { name: "Words" })).toBeInTheDocument();

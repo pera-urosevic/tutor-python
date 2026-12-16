@@ -30,12 +30,9 @@ describe("StoryHeader", () => {
 		expect(formatStoryDate("2026-12-14T09:30:00Z")).toBe("Dec 14, 2026, 9:30 AM");
 	});
 
-	it("renders the tagline and languages from props without a picker when there are no stories", () => {
+	it("renders the languages from props without a picker when there are no stories", () => {
 		const { container } = renderHeader({ stories: [] });
 
-		expect(container.querySelector(".tagline")).toHaveTextContent(
-			"Read a story in your target language, one word at a time.",
-		);
 		expect(container.querySelector(".languages")).toHaveTextContent("fr ⇒ en");
 		expect(container.querySelector("#story-picker")).not.toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();

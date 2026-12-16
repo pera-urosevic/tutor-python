@@ -5,9 +5,10 @@ import LandingPage from "./LandingPage";
 describe("LandingPage", () => {
 	afterEach(cleanup);
 
-	it("renders a menu with Stories and Words links", () => {
+	it("renders the tagline and a menu with Stories and Words links", () => {
 		render(<LandingPage onOpenStories={() => {}} onOpenWords={() => {}} />);
 
+		expect(screen.getByText("Learn a language, one word at a time.")).toBeInTheDocument();
 		const menu = screen.getByRole("navigation", { name: "Main" });
 		expect(menu).toBeInTheDocument();
 		expect(screen.getAllByRole("link")).toHaveLength(2);

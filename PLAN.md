@@ -98,7 +98,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - Precedence: `Settings` defaults → TOML file → `TUTOR_<KEY>` environment variables (e.g. `TUTOR_TARGET_LANG`); the API key bypasses the TOML file.
 - `direction` is `ltr` (default) or `rtl`; it sets the `dir` attribute on the story title and reader only, and any other value raises `ValueError`.
 - `level` is one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent` (default `intermediate`); it sets the difficulty of generated stories, and any other value raises `ValueError`.
-- `lookup_url` is a URL template for the inspector lookup links: `{word}` is replaced with the URL-encoded selected word (word heading) or the whole sentence (sentence link below the gloss details), and an empty value hides both links. It defaults to `https://translate.google.com/?text={word}`.
+- `lookup_url` is a URL template for the inspector lookup links: `{word}` is replaced with the URL-encoded selected word (word heading) or the whole sentence (sentence link below the gloss details), an empty value hides both links, and any other braces stay literal. It defaults to `https://translate.google.com/?text={word}`.
 - `llm_timeout` (seconds, default `300`) is the per-request timeout passed to the chat model; the retry deadline for glossing and translation checking is twice that value. It must be a positive number, and an invalid value raises `ValueError`.
 - `~` is expanded in `db_path` after merging.
 - `chat_model` defaults to `gemma4`; `ai_url` defaults to `AI_API_URL`; `ai_key` defaults to `AI_API_KEY`.
@@ -147,6 +147,7 @@ backend/
 frontend/              # Vite + React + TypeScript source (built into backend/web/static/react/; per-component CSS Modules with shared theme/base styles in src/index.css)
 
 tests/               # unit and web tests
+├── __init__.py
 ├── conftest.py      # shared fixtures (temporary Database)
 ├── test_package.py
 ├── test_config.py
@@ -155,6 +156,7 @@ tests/               # unit and web tests
 ├── test_db.py
 ├── test_chains.py
 └── web/
+    ├── __init__.py
     ├── conftest.py
     ├── test_api_mutations.py
     ├── test_api_read.py
@@ -164,7 +166,8 @@ tests/               # unit and web tests
     ├── test_selection.py
     ├── test_story_flow.py
     ├── test_story_page.py
-    └── test_story_upload.py
+    ├── test_story_upload.py
+    └── test_words_round.py
 ```
 
 ## Dependencies & Entry Point

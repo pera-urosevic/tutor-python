@@ -131,7 +131,7 @@ uv run pyright .
 
 This project started as a test of Qwen4-35B-A3B, to evaluate its performance and model specifics on real work. Alongside, it doubles as a showcase for the `plan` and `develop` skills: `plan` turns a request into a single task file in `tasks/`, and `develop` reads that brief, applies it, and records the outcome in the same file.
 
-The initial results were positive enough that I kept pushing, asking for deep and difficult changes to test the limits of the model and the skills. The repository holds a big number of task files, from the package bootstrap and the SQLite foundation, through the LangChain chains, the reader and inspector, and the harder later work: resolving glosses for prefixed words, versioning the gloss cache key, bounding LLM calls and retries, hardening uploads, and cutting the UI over from HTMX to React.
+The initial results were positive enough that I kept pushing, asking for deep and difficult changes to test the limits of the model and the skills. The repository holds a large number of task files, from the package bootstrap and the SQLite foundation, through the LangChain chains, the reader and inspector, and the harder later work: resolving glosses for prefixed words, versioning the gloss cache key, bounding LLM calls and retries, hardening uploads, and cutting the UI over from HTMX to React.
 
 The design changed several times along the way, and the task history preserves that:
 
