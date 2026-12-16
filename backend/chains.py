@@ -14,9 +14,8 @@ from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
 
 logger = logging.getLogger(__name__)
 
-LLM_TIMEOUT_SECONDS = 120.0
 LLM_MAX_RETRIES = 0
-REQUEST_DEADLINE_SECONDS = 180.0
+REQUEST_DEADLINE_FACTOR = 2.0
 RETRY_BACKOFF_SECONDS = 1.0
 _RETRYABLE_STATUS_CODES = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 
@@ -85,20 +84,20 @@ def language_name(code: str) -> str:
 
 
 @cache
-def _chat_model(chat_model: str, ai_url: str, ai_key: str) -> BaseChatModel:
+def _chat_model(chat_model: str, ai_url: str, ai_key: str, timeout: float) -> BaseChatModel:
 	return init_chat_model(
 		chat_model,
 		model_provider="openai",
 		base_url=ai_url,
 		api_key=ai_key,
-		timeout=LLM_TIMEOUT_SECONDS,
+		timeout=timeout,
 		max_retries=LLM_MAX_RETRIES,
 	)
 
 
 def build_chat_model(settings: Settings) -> BaseChatModel:
 	"""Return one chat model per configuration, reused across calls."""
-	return _chat_model(settings.chat_model, settings.ai_url, settings.ai_key)
+	return _chat_model(settings.chat_model, settings.ai_url, settings.ai_key, settings.llm_timeout)
 
 
 def generate_story(settings: Settings, topic: str | None = None) -> StoryPayload:
@@ -125,6 +124,7 @@ def check_translation(
 ) -> TranslationFeedback | None:
 	story_text = " ".join(sentence.text for sentence in story.sentences)
 	started = time.monotonic()
+	deadline = settings.llm_timeout * REQUEST_DEADLINE_FACTOR
 	for attempt in range(2):
 		feedback: TranslationFeedback | None
 		try:
@@ -147,7 +147,7 @@ def check_translation(
 				break
 		if feedback is not None:
 			return feedback
-		remaining = REQUEST_DEADLINE_SECONDS - (time.monotonic() - started)
+		remaining = deadline - (time.monotonic() - started)
 		if attempt == 1 or remaining <= 0:
 			break
 		time.sleep(min(RETRY_BACKOFF_SECONDS, remaining))
@@ -169,6 +169,7 @@ def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) ->
 	if cached is not None:
 		return cached
 	started = time.monotonic()
+	deadline = settings.llm_timeout * REQUEST_DEADLINE_FACTOR
 	for attempt in range(2):
 		try:
 			chain = GLOSS_PROMPT | build_chat_model(settings).with_structured_output(WordGloss)
@@ -189,7 +190,7 @@ def lookup_gloss(settings: Settings, db: Database, sentence: str, token: str) ->
 		if gloss is not None:
 			db.put_gloss(settings.target_lang, settings.native_lang, token, context_hash, gloss)
 			return gloss
-		remaining = REQUEST_DEADLINE_SECONDS - (time.monotonic() - started)
+		remaining = deadline - (time.monotonic() - started)
 		if attempt == 1 or remaining <= 0:
 			break
 		time.sleep(min(RETRY_BACKOFF_SECONDS, remaining))

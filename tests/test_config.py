@@ -30,6 +30,7 @@ def test_defaults_without_config_file() -> None:
 	assert settings.level == "intermediate"
 	assert settings.lookup_url == "https://translate.google.com/?text={word}"
 	assert settings.chat_model == "gemma4"
+	assert settings.llm_timeout == 300.0
 	assert settings.db_path == str(Path("~/.local/share/tutor/tutor.db").expanduser())
 
 
@@ -104,6 +105,29 @@ def test_lookup_url_environment_overrides_toml(monkeypatch: pytest.MonkeyPatch) 
 def test_empty_lookup_url_is_allowed() -> None:
 	_write_config('lookup_url = ""\n')
 	assert load_config().lookup_url == ""
+
+
+def test_llm_timeout_toml_override() -> None:
+	_write_config("llm_timeout = 45.5\n")
+	assert load_config().llm_timeout == 45.5
+
+
+def test_llm_timeout_environment_overrides_toml(monkeypatch: pytest.MonkeyPatch) -> None:
+	_write_config("llm_timeout = 45.5\n")
+	monkeypatch.setenv("TUTOR_LLM_TIMEOUT", "90")
+	assert load_config().llm_timeout == 90.0
+
+
+@pytest.mark.parametrize("value", ["fast", "0", "-1"])
+def test_invalid_llm_timeout_raises(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+	monkeypatch.setenv("TUTOR_LLM_TIMEOUT", value)
+	with pytest.raises(ValueError):
+		load_config()
+
+
+def test_llm_timeout_must_be_positive() -> None:
+	with pytest.raises(ValueError):
+		Settings(llm_timeout=0)
 
 
 def test_ai_key_default_from_environment() -> None:

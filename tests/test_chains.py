@@ -90,10 +90,35 @@ def test_build_chat_model_passes_model_base_url_and_api_key(
 		model_provider="openai",
 		base_url="http://127.0.0.1:9/v1",
 		api_key="secret",
-		timeout=chains.LLM_TIMEOUT_SECONDS,
+		timeout=settings.llm_timeout,
 		max_retries=chains.LLM_MAX_RETRIES,
 	)
 	assert result is init.return_value
+
+
+def test_build_chat_model_rebuilds_when_timeout_changes(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	init = MagicMock()
+	monkeypatch.setattr(chains, "init_chat_model", init)
+	chains.build_chat_model(
+		Settings(
+			chat_model="timeout-test",
+			ai_url="http://127.0.0.1:9/v1",
+			ai_key="secret",
+			llm_timeout=10.0,
+		)
+	)
+	chains.build_chat_model(
+		Settings(
+			chat_model="timeout-test",
+			ai_url="http://127.0.0.1:9/v1",
+			ai_key="secret",
+			llm_timeout=20.0,
+		)
+	)
+	assert init.call_count == 2
+	assert [call.kwargs["timeout"] for call in init.call_args_list] == [10.0, 20.0]
 
 
 def test_generate_story_returns_payload(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -272,7 +297,6 @@ def test_lookup_gloss_stops_retrying_after_deadline(
 	db: Database,
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(chains, "REQUEST_DEADLINE_SECONDS", 0.01)
 	calls = 0
 
 	def respond(_prompt: Any) -> WordGloss:
@@ -282,14 +306,14 @@ def test_lookup_gloss_stops_retrying_after_deadline(
 		raise RuntimeError("slow boom")
 
 	_stub_chat_model(monkeypatch, respond)
-	assert chains.lookup_gloss(Settings(), db, "El niño corre.", "corre") is None
+	settings = Settings(llm_timeout=0.005)
+	assert chains.lookup_gloss(settings, db, "El niño corre.", "corre") is None
 	assert calls == 1
 
 
 def test_check_translation_stops_retrying_after_deadline(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(chains, "REQUEST_DEADLINE_SECONDS", 0.01)
 	calls = 0
 
 	def respond(_prompt: Any) -> TranslationFeedback:
@@ -299,7 +323,8 @@ def test_check_translation_stops_retrying_after_deadline(
 		raise RuntimeError("slow boom")
 
 	_stub_chat_model(monkeypatch, respond)
-	assert chains.check_translation(Settings(), _translation_story(), "The cat sleep.") is None
+	settings = Settings(llm_timeout=0.005)
+	assert chains.check_translation(settings, _translation_story(), "The cat sleep.") is None
 	assert calls == 1
 
 

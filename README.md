@@ -78,7 +78,7 @@ uv run python -m backend
 Settings are resolved in three layers, each overriding the previous one:
 
 1. Built-in defaults (see the table below).
-2. The TOML file at `~/.config/tutor/config.toml`. All keys are optional; only top-level string values are read, and unknown keys or non-string values are ignored.
+2. The TOML file at `~/.config/tutor/config.toml`. All keys are optional; top-level string values are read (numbers are also accepted for `llm_timeout`), and unknown keys or other value types are ignored.
 3. Environment variables named `TUTOR_<SETTING>` (the setting name in uppercase), one per setting.
 
 For example:
@@ -88,11 +88,13 @@ target_lang = "es"
 native_lang = "en"
 level = "intermediate"
 chat_model = "gemma4"
+llm_timeout = 300
 ```
 
 Notes:
 
 - `direction` and `level` are validated: an invalid value raises `ValueError` at startup instead of being silently ignored.
+- `llm_timeout` is the per-request timeout in seconds for chat model calls; the retry budget for glossing and translation checking is twice that. It must be a positive number.
 - `db_path` supports `~`, which is expanded to your home directory. Its parent directory is created automatically on first run.
 - Story generation, glossing, and translation checking call an OpenAI-compatible endpoint (`chat_model` names the server-side model, the provider is always `openai`). Authentication sends `ai_key` to the endpoint; it defaults to the `AI_API_KEY` environment variable.
 
@@ -106,6 +108,7 @@ Notes:
 | `chat_model`  | `TUTOR_CHAT_MODEL`   | `gemma4`                                    | Server-side model id used for story generation, glossing, and translation checking.                                                                                             |
 | `ai_url`      | `TUTOR_AI_URL`       | `$AI_API_URL`                               | Base URL of the OpenAI-compatible chat model endpoint. Defaults to the `AI_API_URL` environment variable, and is empty when that is unset.                                      |
 | `ai_key`      | `TUTOR_AI_KEY`       | `$AI_API_KEY`                               | API key sent to the chat model endpoint. Defaults to the `AI_API_KEY` environment variable, and is empty when that is unset.                                                    |
+| `llm_timeout` | `TUTOR_LLM_TIMEOUT`  | `300`                                       | Per-request timeout in seconds for chat model calls. Must be a positive number; the retry deadline for glossing and translation checking is twice this value.                   |
 | `db_path`     | `TUTOR_DB_PATH`      | `~/.local/share/tutor/tutor.db`             | SQLite database file where generated and uploaded stories and cached glosses are persisted. `~` is expanded; the parent directory is created if missing.                        |
 
 ## Development
