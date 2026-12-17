@@ -27,7 +27,11 @@ def make_story(title: str = "El zorro") -> StoryPayload:
 
 
 def make_settings(tmp_path: Path) -> Settings:
-	return Settings(db_path=str(tmp_path / "tutor.db"))
+	return Settings(
+		db_path=str(tmp_path / "tutor.db"),
+		ai_url="http://127.0.0.1:1234/v1",
+		ai_key="test-key",
+	)
 
 
 def seed_story(settings: Settings, story: StoryPayload) -> None:

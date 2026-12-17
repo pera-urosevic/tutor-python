@@ -6,7 +6,7 @@ from urllib.parse import quote, urlsplit
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from backend.config import Settings
+from backend.config import Settings, validate_ai_settings
 from backend.db import Database, StorySummary
 from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
 from backend.text import normalize, tokenize
@@ -58,6 +58,15 @@ def verify_request_size(request: Request) -> None:
 	content_length = request.headers.get("content-length", "")
 	if content_length.isdigit() and int(content_length) > MAX_REQUEST_BODY_BYTES:
 		raise HTTPException(status_code=413, detail=REQUEST_TOO_LARGE_TEXT)
+
+
+def require_ai_settings(request: Request) -> None:
+	"""Reject AI work with a clear 4xx while the active profile has no AI config."""
+	settings: Settings = request.app.state.settings_store.settings
+	try:
+		validate_ai_settings(settings)
+	except ValueError as error:
+		raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 def latest_story(settings: Settings) -> StoryPayload | None:
@@ -351,7 +360,11 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 			direction=settings.direction,
 		)
 
-	@router.post("/translation/check", response_model=TranslationCheckResponse)
+	@router.post(
+		"/translation/check",
+		response_model=TranslationCheckResponse,
+		dependencies=[Depends(require_ai_settings)],
+	)
 	def check_translation(request: TranslationCheckRequest) -> TranslationCheckResponse:
 		story = _story_or_404(settings, request.story_id)
 		text = request.translation.strip()
@@ -362,7 +375,11 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 			return TranslationCheckResponse(error=TRANSLATION_ERROR_TEXT)
 		return TranslationCheckResponse(feedback=feedback)
 
-	@router.post("/story/regenerate", response_model=StoryStateResponse)
+	@router.post(
+		"/story/regenerate",
+		response_model=StoryStateResponse,
+		dependencies=[Depends(require_ai_settings)],
+	)
 	def regenerate_story(request: RegenerateRequest | None = None) -> StoryStateResponse:
 		topic = ""
 		if request is not None and request.topic is not None:
@@ -372,7 +389,11 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 			raise HTTPException(status_code=409, detail=GENERATION_RUNNING_TEXT)
 		return build_story_state(settings, generator, None, stories, None, state="generating")
 
-	@router.post("/story/upload", response_model=StoryStateResponse)
+	@router.post(
+		"/story/upload",
+		response_model=StoryStateResponse,
+		dependencies=[Depends(require_ai_settings)],
+	)
 	def upload_story(story_file: Annotated[UploadFile, File()]) -> StoryStateResponse:
 		story = latest_story(settings)
 		stories = story_summaries(settings)

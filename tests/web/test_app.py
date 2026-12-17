@@ -6,7 +6,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend.config import Settings
-from backend.web.app import APP_TITLE, create_server_app
+from backend.web.app import APP_TITLE, create_app, create_server_app
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -72,3 +72,25 @@ def test_server_app_rejects_foreign_host(tmp_path: Path) -> None:
 		response = client.get("/api/story")
 
 	assert response.status_code == 400
+
+
+def test_story_request_with_blank_ai_settings_returns_4xx(tmp_path: Path) -> None:
+	settings = Settings(db_path=str(tmp_path / "tutor.db"))
+	with TestClient(create_app(settings)) as client:
+		response = client.post("/api/story/regenerate", json={})
+
+	assert response.status_code == 400
+	assert "ai_url, ai_key" in response.json()["detail"]
+
+
+def test_story_request_with_ai_settings_starts_generation(tmp_path: Path) -> None:
+	settings = Settings(
+		db_path=str(tmp_path / "tutor.db"),
+		ai_url="http://127.0.0.1:1234/v1",
+		ai_key="secret",
+	)
+	with TestClient(create_app(settings)) as client:
+		response = client.post("/api/story/regenerate", json={})
+
+	assert response.status_code == 200
+	assert response.json()["state"] == "generating"

@@ -30,7 +30,11 @@ from backend.web.service import (
 
 
 def make_settings(tmp_path: Path) -> Settings:
-	return Settings(db_path=str(tmp_path / "tutor.db"))
+	return Settings(
+		db_path=str(tmp_path / "tutor.db"),
+		ai_url="http://127.0.0.1:1234/v1",
+		ai_key="test-key",
+	)
 
 
 def fake_gloss(_settings: Settings, _database: Database, _sentence: str, token: str) -> WordGloss:

@@ -34,7 +34,11 @@ def make_story(title: str = "El zorro") -> StoryPayload:
 
 
 def make_client(tmp_path: Path, stories: list[StoryPayload]) -> TestClient:
-	settings = Settings(db_path=str(tmp_path / "tutor.db"))
+	settings = Settings(
+		db_path=str(tmp_path / "tutor.db"),
+		ai_url="http://127.0.0.1:1234/v1",
+		ai_key="test-key",
+	)
 	database = Database(Path(settings.db_path))
 	try:
 		for story in stories:

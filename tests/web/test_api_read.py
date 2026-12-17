@@ -70,7 +70,12 @@ def make_client(
 	stories: list[StoryPayload],
 	lookup_url: str = "https://translate.google.com/?text={word}",
 ) -> TestClient:
-	settings = Settings(db_path=str(tmp_path / "tutor.db"), lookup_url=lookup_url)
+	settings = Settings(
+		db_path=str(tmp_path / "tutor.db"),
+		lookup_url=lookup_url,
+		ai_url="http://127.0.0.1:1234/v1",
+		ai_key="test-key",
+	)
 	database = Database(Path(settings.db_path))
 	try:
 		for story in stories:
