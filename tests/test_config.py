@@ -40,7 +40,10 @@ def test_defaults_without_config_file() -> None:
 	assert settings.native_lang == "en"
 	assert settings.direction == "ltr"
 	assert settings.level == "intermediate"
-	assert settings.lookup_url == "https://translate.google.com/?text={word}"
+	assert (
+		settings.lookup_url
+		== "https://translate.google.com/?sl=auto&tl=en&op=translate&text={word}"
+	)
 	assert settings.chat_model == "gemma4"
 	assert settings.llm_timeout == 300.0
 	assert settings.db_path == os.environ["TUTOR_DB_PATH"]

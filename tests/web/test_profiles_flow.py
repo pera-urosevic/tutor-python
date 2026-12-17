@@ -1,4 +1,6 @@
+import time
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -104,3 +106,43 @@ def test_activating_a_profile_applies_its_settings_without_restart(tmp_path: Pat
 		database.close()
 	assert active is not None
 	assert active.name == "French"
+
+
+def poll_story_title(client: TestClient, title: str, timeout: float = 5.0) -> dict[str, Any]:
+	deadline = time.monotonic() + timeout
+	while time.monotonic() < deadline:
+		payload: dict[str, Any] = client.get("/api/story").json()
+		story = payload["story"]
+		if story is not None and story["title"] == title:
+			return payload
+		time.sleep(0.01)
+	raise AssertionError(f"{title!r} did not appear in /api/story")
+
+
+def test_generation_after_activation_uses_the_new_profile_settings(tmp_path: Path) -> None:
+	settings = make_settings(tmp_path)
+	database = Database(Path(settings.db_path))
+	try:
+		database.create_profile("Default", settings, active=True)
+	finally:
+		database.close()
+
+	with TestClient(create_app(settings)) as client:
+		profile = client.post(
+			"/api/profiles",
+			json={
+				"name": "French",
+				"target_lang": "fr",
+				"native_lang": "de",
+				"ai_key": "french-key",
+			},
+		).json()
+		assert client.post(f"/api/profiles/{profile['id']}/activate").status_code == 200
+
+		started = client.post("/api/story/regenerate", json={})
+		assert started.status_code == 200
+		payload = poll_story_title(client, "Generated story")
+
+	assert payload["state"] == "ready"
+	assert payload["story"]["target_lang"] == "fr"
+	assert payload["story"]["native_lang"] == "de"

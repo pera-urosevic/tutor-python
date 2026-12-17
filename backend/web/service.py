@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 from backend import chains
-from backend.config import Settings
+from backend.config import Settings, SettingsStore
 from backend.db import Database
 from backend.schemas import SentencePayload, StoryPayload, TranslationFeedback, WordGloss
 from backend.text import normalize, split_sentences, tokenize
@@ -24,12 +24,19 @@ GenerationStatus = Literal["idle", "running", "ready", "error"]
 
 
 class StoryGenerator:
-	def __init__(self, settings: Settings) -> None:
+	def __init__(self, settings: Settings, settings_store: SettingsStore | None = None) -> None:
 		self.settings = settings
+		self._settings_store = settings_store
 		self._lock = threading.Lock()
 		self._status: GenerationStatus = "idle"
 		self._thread: threading.Thread | None = None
 		self._topic: str | None = None
+
+	def _current_settings(self) -> Settings:
+		"""Read the active profile settings once at the start of a run."""
+		if self._settings_store is None:
+			return self.settings
+		return self._settings_store.settings
 
 	@property
 	def status(self) -> GenerationStatus:
@@ -48,10 +55,11 @@ class StoryGenerator:
 			return True
 
 	def _generate(self) -> None:
+		settings = self._current_settings()
 		try:
-			story = chains.generate_story(self.settings, self._topic)
-			glossed = gloss_story(self.settings, story)
-			database = Database(Path(self.settings.db_path))
+			story = chains.generate_story(settings, self._topic)
+			glossed = gloss_story(settings, story)
+			database = Database(Path(settings.db_path))
 			try:
 				database.save_story(glossed)
 			finally:
@@ -73,9 +81,10 @@ class StoryGenerator:
 			return True
 
 	def _gloss(self, story: StoryPayload) -> None:
+		settings = self._current_settings()
 		try:
-			glossed = gloss_story(self.settings, story)
-			database = Database(Path(self.settings.db_path))
+			glossed = gloss_story(settings, story)
+			database = Database(Path(settings.db_path))
 			try:
 				database.save_story(glossed)
 			finally:

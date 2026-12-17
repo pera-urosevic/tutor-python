@@ -116,7 +116,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 - Keys: `target_lang`, `native_lang`, `direction`, `level`, `lookup_url`, `chat_model`, `ai_url`, `ai_key`, `llm_timeout` (stored per profile; `db_path` comes from `TUTOR_DB_PATH`).
 - `direction` is `ltr` (default) or `rtl`; it sets the `dir` attribute on the story title and reader only, and any other value raises `ValueError` when the profile is validated.
 - `level` is one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent` (default `intermediate`); it sets the difficulty of generated stories, and any other value raises `ValueError`.
-- `lookup_url` is a URL template for the inspector lookup links: `{word}` is replaced with the URL-encoded selected word (word heading) or the whole sentence (sentence link below the gloss details), an empty value hides both links, and any other braces stay literal. It defaults to `https://translate.google.com/?text={word}`.
+- `lookup_url` is a URL template for the inspector lookup links: `{word}` is replaced with the URL-encoded selected word (word heading) or the whole sentence (sentence link below the gloss details), an empty value hides both links, and any other braces stay literal. It defaults to `https://translate.google.com/?sl=auto&tl=en&op=translate&text={word}`.
 - `llm_timeout` (seconds, default `300`) is the per-request timeout passed to the chat model; the retry deadline for glossing and translation checking is twice that value. It must be a positive number, and an invalid value raises `ValueError`.
 - `~` is expanded in `db_path` after loading.
 - `chat_model` defaults to `gemma4`; `ai_url` and `ai_key` default to empty and must be filled in a profile.

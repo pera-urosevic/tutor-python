@@ -21,7 +21,7 @@ ALLOWED_HOSTS = ("127.0.0.1", "localhost")
 def create_app(settings: Settings | None = None) -> FastAPI:
 	resolved_settings = settings if settings is not None else load_config()
 	settings_store = SettingsStore(resolved_settings)
-	generator = StoryGenerator(resolved_settings)
+	generator = StoryGenerator(resolved_settings, settings_store)
 	application = FastAPI(title=APP_TITLE)
 	application.state.settings_store = settings_store
 	application.state.settings = resolved_settings
