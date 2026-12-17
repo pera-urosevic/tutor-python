@@ -5,14 +5,15 @@
 A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/) and a [React](https://react.dev/) frontend (Vite + TypeScript). It generates short stories in your target language, lets you read them word by word, glosses every word when the story is generated or uploaded, gives feedback on your translation, and includes a Words mode for guessing missing words in story sentences.
 
 - Stories are generated with LangChain using an OpenAI-compatible chat model.
-- Stories and glosses are persisted in SQLite.
+- Profiles, stories, and glosses are persisted in SQLite.
 - Translation practice is reviewed by the same chat model.
 - Words rounds reuse saved stories and highlight one missing word with five gloss-cache distractors.
 - Developed with [Qwen4-35B-A3B](https://huggingface.co/blog/qwen4), [OpenCode](https://opencode.ai/), and [plan & develop skills](https://github.com/pera-urosevic/skills)
 
 ## Interaction
 
-- Start on the landing page and choose **Stories** or **Words** from the menu.
+- Start on the landing page and choose **Stories**, **Words**, or **Profiles** from the menu.
+- On **Profiles**, add, edit, activate, or delete settings profiles. The active profile is used immediately, without a restart.
 - Click a word to select it and show its gloss in the inspector.
 - Use the arrow keys (or `n` / `p`) to move the selection word by word.
 - Press `Escape` to clear the selection.
@@ -36,6 +37,10 @@ A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/) a
 ### Example Words Quiz
 
 ![README-3.png](README-3.png)
+
+### Example Profiles
+
+![README-4.png](README-4.png)
 
 ## Requirements
 
@@ -75,42 +80,35 @@ uv run python -m backend
 
 ## Configuration
 
-Settings are resolved in three layers, each overriding the previous one:
+Settings live in profiles inside the local SQLite database, and the active profile is what the app uses. Open **Profiles** from the landing page to manage them; changes to the active profile take effect immediately, without a restart.
 
-1. Built-in defaults (see the table below).
-2. The TOML file at `~/.config/tutor/config.toml`. All keys are optional; top-level string values are read (numbers are also accepted for `llm_timeout`), except `ai_key`, which is never read from the file; unknown keys or other value types are ignored.
-3. Environment variables named `TUTOR_<SETTING>` (the setting name in uppercase), one per setting.
+The database location is the only environment setting:
 
-For example:
+| Environment variable | Default                         | Description                                                                                                                       |
+| -------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `TUTOR_DB_PATH`      | `~/.local/share/tutor/tutor.db` | SQLite database file for profiles, stories, and cached glosses. `~` is expanded and the parent directory is created when missing. |
 
-```toml
-target_lang = "es"
-native_lang = "en"
-level = "intermediate"
-chat_model = "gemma4"
-llm_timeout = 300
-```
+On the first start after upgrading from the file-based configuration, `~/.config/tutor/config.toml` and the legacy `TUTOR_*` environment variables (plus `AI_API_URL` and `AI_API_KEY`) are imported once into a `Default` profile. After that import they are no longer read: the legacy file is left in place (ignored, not deleted) and can be removed once the imported profile looks right.
 
 Notes:
 
-- `direction` and `level` are validated: an invalid value raises `ValueError` at startup instead of being silently ignored.
-- `llm_timeout` is the per-request timeout in seconds for chat model calls; the retry budget for glossing and translation checking is twice that. It must be a positive number; an invalid value raises `ValueError` at startup.
-- `db_path` supports `~`, which is expanded to your home directory. Its parent directory is created automatically on first run.
-- Story generation, glossing, and translation checking call an OpenAI-compatible endpoint (`chat_model` names the server-side model, the provider is always `openai`). Authentication sends `ai_key` to the endpoint; it defaults to the `AI_API_KEY` environment variable, and is never read from the config file.
-- `ai_url` and `ai_key` are validated at startup: the `tutor` entry point exits with a clear message when either is missing.
+- `direction` and `level` are validated when a profile is saved: an invalid value returns `422` instead of being silently ignored.
+- `llm_timeout` is the per-request timeout in seconds for chat model calls; the retry budget for glossing and translation checking is twice that. It must be a positive number.
+- `lookup_url` is the URL template for the inspector links: `{word}` is replaced with the URL-encoded selected word or full sentence, any other braces stay literal, and `""` hides the links.
+- Story generation, glossing, and translation checking call an OpenAI-compatible endpoint (`chat_model` names the server-side model; the provider is always `openai`). Endpoints that need AI configuration return `400` with a clear message while the active profile has no `ai_url` or `ai_key`.
+- The API key is stored in the local SQLite database and is never returned by the API (profiles only report whether a key is set), so keep the database file readable by you alone and never share or commit it.
 
-| Setting       | Environment variable | Default                                     | Description                                                                                                                                                                     |
-| ------------- | -------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `target_lang` | `TUTOR_TARGET_LANG`  | `es`                                        | Language code of the stories you are learning (e.g. `es`, `de`). Sent to the model as its full language name.                                                                   |
-| `native_lang` | `TUTOR_NATIVE_LANG`  | `en`                                        | Your native language code; word glosses, translation feedback, and corrections are produced in this language.                                                                   |
-| `direction`   | `TUTOR_DIRECTION`    | `ltr`                                       | Text direction applied to the story title and reader. Must be `ltr` or `rtl`; any other value is rejected.                                                                      |
-| `level`       | `TUTOR_LEVEL`        | `intermediate`                              | Story difficulty. Must be one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent`; any other value is rejected.                                                   |
-| `lookup_url`  | `TUTOR_LOOKUP_URL`   | `https://translate.google.com/?text={word}` | Inspector lookup links. The `{word}` placeholder is replaced with the URL-encoded selected word or full sentence; any other braces stay literal. Set to `""` to hide the links. |
-| `chat_model`  | `TUTOR_CHAT_MODEL`   | `gemma4`                                    | Server-side model id used for story generation, glossing, and translation checking.                                                                                             |
-| `ai_url`      | `TUTOR_AI_URL`       | `$AI_API_URL`                               | Base URL of the OpenAI-compatible chat model endpoint. Defaults to the `AI_API_URL` environment variable, and is empty when that is unset.                                      |
-| `ai_key`      | `TUTOR_AI_KEY`       | `$AI_API_KEY`                               | API key sent to the chat model endpoint. Defaults to the `AI_API_KEY` environment variable, and is empty when that is unset.                                                    |
-| `llm_timeout` | `TUTOR_LLM_TIMEOUT`  | `300`                                       | Per-request timeout in seconds for chat model calls. Must be a positive number; the retry deadline for glossing and translation checking is twice this value.                   |
-| `db_path`     | `TUTOR_DB_PATH`      | `~/.local/share/tutor/tutor.db`             | SQLite database file where generated and uploaded stories and cached glosses are persisted. `~` is expanded; the parent directory is created if missing.                        |
+| Setting       | Default                                     | Description                                                                                                                                                                     |
+| ------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `target_lang` | `es`                                        | Language code of the stories you are learning (e.g. `es`, `de`). Sent to the model as its full language name.                                                                   |
+| `native_lang` | `en`                                        | Your native language code; word glosses, translation feedback, and corrections are produced in this language.                                                                   |
+| `direction`   | `ltr`                                       | Text direction applied to the story title and reader. Must be `ltr` or `rtl`; any other value is rejected.                                                                      |
+| `level`       | `intermediate`                              | Story difficulty. Must be one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent`; any other value is rejected.                                                   |
+| `lookup_url`  | `https://translate.google.com/?text={word}` | Inspector lookup links. The `{word}` placeholder is replaced with the URL-encoded selected word or full sentence; any other braces stay literal. Set to `""` to hide the links. |
+| `chat_model`  | `gemma4`                                    | Server-side model id used for story generation, glossing, and translation checking.                                                                                             |
+| `ai_url`      | empty                                       | Base URL of the OpenAI-compatible chat model endpoint.                                                                                                                          |
+| `ai_key`      | empty                                       | API key sent to the chat model endpoint. Stored in the database and never returned by the API.                                                                                  |
+| `llm_timeout` | `300`                                       | Per-request timeout in seconds for chat model calls. Must be a positive number; the retry deadline for glossing and translation checking is twice this value.                   |
 
 ## Development
 

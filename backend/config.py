@@ -40,7 +40,7 @@ class Settings:
 	native_lang: str = "en"
 	direction: str = "ltr"
 	level: str = "intermediate"
-	lookup_url: str = "https://translate.google.com/?text={word}"
+	lookup_url: str = "https://translate.google.com/?sl=auto&tl=en&op=translate&text={word}"
 	chat_model: str = "gemma4"
 	ai_url: str = ""
 	ai_key: str = field(default="", repr=False)

@@ -3,7 +3,7 @@
 ## Core Stack
 
 - **Web UI:** **FastAPI** + **React** (Vite + TypeScript) — a JSON API under `/api` and a single-page React frontend built into `backend/web/static/react/`, with mouse and keyboard interaction in the browser. Sync routes run in FastAPI's threadpool so LLM work never blocks the event loop.
-- **LLM orchestration:** **LangChain** with Pydantic structured output. `with_structured_output(...)` on the chat model for plain chains; `create_agent(response_format=...)` if an agent is used. Local-first: the chat model points at a local OpenAI-compatible server via `langchain-openai`, configured with `AI_API_URL` and `AI_API_KEY`.
+- **LLM orchestration:** **LangChain** with Pydantic structured output. `with_structured_output(...)` on the chat model for plain chains; `create_agent(response_format=...)` if an agent is used. Local-first: the chat model points at a local OpenAI-compatible server via `langchain-openai`, configured with the active profile's `ai_url` and `ai_key`; profiles live in the SQLite database selected by `TUTOR_DB_PATH`.
 - **Storage:** **SQLite** for stories and glosses.
 
 ---
@@ -83,9 +83,26 @@ CREATE TABLE glosses (
 	pos TEXT NOT NULL,
 	PRIMARY KEY (target_lang, native_lang, token, context_hash)
 );
+
+CREATE TABLE profiles (
+	id INTEGER PRIMARY KEY,
+	name TEXT NOT NULL UNIQUE,
+	is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
+	target_lang TEXT NOT NULL,
+	native_lang TEXT NOT NULL,
+	direction TEXT NOT NULL,
+	level TEXT NOT NULL,
+	lookup_url TEXT NOT NULL,
+	chat_model TEXT NOT NULL,
+	ai_url TEXT NOT NULL,
+	ai_key TEXT NOT NULL,
+	llm_timeout REAL NOT NULL
+);
+
+CREATE UNIQUE INDEX profiles_single_active ON profiles (is_active) WHERE is_active = 1;
 ```
 
-Migrations are a `PRAGMA user_version` check when the database opens: version 0 creates the tables and sets it to 1.
+Migrations are a `PRAGMA user_version` check when the database opens: version 0 creates the stories and glosses tables (version 1), and version 2 adds `profiles`. The database exposes the version it migrated from so startup can import the legacy configuration exactly once.
 
 `Database.save_story(story)` stores `StoryPayload.model_dump_json()` with the title, both languages, and a UTC timestamp; `Database.latest_story()` returns the newest row as `StoryPayload | None`, so a generated story can be reloaded on the next launch. `Database.list_stories()` returns id/title/created_at summaries newest first, `Database.get_story(story_id)` loads one saved payload, and `Database.delete_story(story_id)` removes a single row.
 
@@ -93,17 +110,18 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 
 ### 4. Configuration
 
-- `~/.config/tutor/config.toml`, overridable by `TUTOR_*` environment variables.
-- Keys: `target_lang`, `native_lang`, `direction`, `level`, `lookup_url`, `chat_model`, `ai_url`, `ai_key`, `llm_timeout`, `db_path`.
-- Precedence: `Settings` defaults → TOML file → `TUTOR_<KEY>` environment variables (e.g. `TUTOR_TARGET_LANG`); the API key bypasses the TOML file.
-- `direction` is `ltr` (default) or `rtl`; it sets the `dir` attribute on the story title and reader only, and any other value raises `ValueError`.
+- Profiles live in the `profiles` table of the SQLite database at `TUTOR_DB_PATH` (default `~/.local/share/tutor/tutor.db`); the active profile supplies every `Settings` field except `db_path`.
+- The Profiles page (React, backed by `/api/profiles`) lists, creates, edits, activates, and deletes profiles. Activating switches the single active row, and `SettingsStore` refreshes after every mutation so the API reads the new settings without a restart.
+- On the first migration from a pre-profile database, `~/.config/tutor/config.toml` plus the legacy `TUTOR_*`, `AI_API_URL`, and `AI_API_KEY` environment variables are imported once into a `Default` profile; afterwards they are ignored and the legacy file is left untouched.
+- Keys: `target_lang`, `native_lang`, `direction`, `level`, `lookup_url`, `chat_model`, `ai_url`, `ai_key`, `llm_timeout` (stored per profile; `db_path` comes from `TUTOR_DB_PATH`).
+- `direction` is `ltr` (default) or `rtl`; it sets the `dir` attribute on the story title and reader only, and any other value raises `ValueError` when the profile is validated.
 - `level` is one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent` (default `intermediate`); it sets the difficulty of generated stories, and any other value raises `ValueError`.
 - `lookup_url` is a URL template for the inspector lookup links: `{word}` is replaced with the URL-encoded selected word (word heading) or the whole sentence (sentence link below the gloss details), an empty value hides both links, and any other braces stay literal. It defaults to `https://translate.google.com/?text={word}`.
 - `llm_timeout` (seconds, default `300`) is the per-request timeout passed to the chat model; the retry deadline for glossing and translation checking is twice that value. It must be a positive number, and an invalid value raises `ValueError`.
-- `~` is expanded in `db_path` after merging.
-- `chat_model` defaults to `gemma4`; `ai_url` defaults to `AI_API_URL`; `ai_key` defaults to `AI_API_KEY`.
-- The API key (`ai_key`) is the only secret and is read from the environment only: `AI_API_KEY` by default, or `TUTOR_AI_KEY`; it is never read from or written to the config file, and it is excluded from the `Settings` repr.
-- `ai_url` and `ai_key` are validated at startup: the `tutor` entry point exits with a clear message when either is missing.
+- `~` is expanded in `db_path` after loading.
+- `chat_model` defaults to `gemma4`; `ai_url` and `ai_key` default to empty and must be filled in a profile.
+- The API key (`ai_key`) is the only secret: it is stored in the SQLite database, excluded from the `Settings` and `Profile` reprs, and never returned by the API (responses report `has_key`). The database file should stay user-readable only.
+- `ai_url` and `ai_key` are not validated at startup: endpoints that need them return `400` with a clear message while the active profile is missing either.
 
 ### 5. Error Handling
 
@@ -132,15 +150,15 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 backend/
 ├── __init__.py
 ├── __main__.py      # python -m backend
-├── config.py        # TOML + env configuration
+├── config.py        # DB-backed settings and the one-time legacy import
 ├── chains.py        # LangChain story generator & fallback word translator
 ├── schemas.py       # Pydantic models for structured LLM output
 ├── text.py          # Tokenization & normalization helpers
-├── db.py            # SQLite persistence (stories, glosses)
+├── db.py            # SQLite persistence (profiles, stories, glosses)
 └── web/
     ├── __init__.py
     ├── app.py       # FastAPI app factory + tutor entry point
-    ├── api.py       # JSON API (`/api/story`, `/api/select`, `/api/translation/check`, `/api/story/regenerate`, `/api/story/upload`, `/api/story/delete`, `/api/words/round`)
+    ├── api.py       # JSON API (`/api/story`, `/api/select`, `/api/translation/check`, `/api/story/regenerate`, `/api/story/upload`, `/api/story/delete`, `/api/words/round`, `/api/profiles`)
     ├── service.py   # Story lookup and gloss matching for the web routes
     └── static/
         └── react/       # built Vite output (gitignored), served at /
@@ -162,6 +180,8 @@ tests/               # unit and web tests
     ├── test_api_read.py
     ├── test_app.py
     ├── test_gloss_lookup.py
+    ├── test_profiles_api.py
+    ├── test_profiles_flow.py
     ├── test_react_shell.py
     ├── test_selection.py
     ├── test_story_flow.py
