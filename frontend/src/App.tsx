@@ -7,6 +7,7 @@ import {
 	type SentenceResponse,
 } from "./api";
 import LandingPage from "./components/LandingPage";
+import Profiles from "./components/Profiles";
 import StoryBody from "./components/StoryBody";
 import StoryHeader from "./components/StoryHeader";
 import Words from "./components/Words";
@@ -114,19 +115,24 @@ function StoriesView() {
 }
 
 export default function App() {
-	const [view, setView] = useState<"landing" | "stories" | "words">("landing");
+	const [view, setView] = useState<"landing" | "stories" | "words" | "profiles">("landing");
 
 	if (view === "landing") {
 		return (
 			<LandingPage
 				onOpenStories={() => setView("stories")}
 				onOpenWords={() => setView("words")}
+				onOpenProfiles={() => setView("profiles")}
 			/>
 		);
 	}
 
 	if (view === "words") {
 		return <Words />;
+	}
+
+	if (view === "profiles") {
+		return <Profiles />;
 	}
 
 	return <StoriesView />;

@@ -87,6 +87,34 @@ export interface TranslationCheckResponse {
 	error: string | null;
 }
 
+export interface ProfileResponse {
+	id: number;
+	name: string;
+	is_active: boolean;
+	target_lang: string;
+	native_lang: string;
+	direction: string;
+	level: string;
+	lookup_url: string;
+	chat_model: string;
+	ai_url: string;
+	has_key: boolean;
+	llm_timeout: number;
+}
+
+export interface ProfileRequest {
+	name: string;
+	target_lang?: string;
+	native_lang?: string;
+	direction?: string;
+	level?: string;
+	lookup_url?: string;
+	chat_model?: string;
+	ai_url?: string;
+	ai_key?: string;
+	llm_timeout?: number;
+}
+
 class HttpError extends Error {
 	readonly status: number;
 
@@ -194,6 +222,30 @@ function isWordsRoundResponse(value: unknown): value is WordsRoundResponse {
 	);
 }
 
+function isProfileResponse(value: unknown): value is ProfileResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return (
+		typeof value.id === "number" &&
+		typeof value.name === "string" &&
+		typeof value.is_active === "boolean" &&
+		typeof value.target_lang === "string" &&
+		typeof value.native_lang === "string" &&
+		typeof value.direction === "string" &&
+		typeof value.level === "string" &&
+		typeof value.lookup_url === "string" &&
+		typeof value.chat_model === "string" &&
+		typeof value.ai_url === "string" &&
+		typeof value.has_key === "boolean" &&
+		typeof value.llm_timeout === "number"
+	);
+}
+
+function isProfileList(value: unknown): value is ProfileResponse[] {
+	return Array.isArray(value) && value.every(isProfileResponse);
+}
+
 function parseStoryState(value: unknown): StoryStateResponse {
 	if (!isStoryStateResponse(value)) {
 		throw new Error("Malformed StoryStateResponse payload");
@@ -218,6 +270,20 @@ function parseTranslationCheckResponse(value: unknown): TranslationCheckResponse
 function parseWordsRoundResponse(value: unknown): WordsRoundResponse {
 	if (!isWordsRoundResponse(value)) {
 		throw new Error("Malformed WordsRoundResponse payload");
+	}
+	return value;
+}
+
+function parseProfile(value: unknown): ProfileResponse {
+	if (!isProfileResponse(value)) {
+		throw new Error("Malformed ProfileResponse payload");
+	}
+	return value;
+}
+
+function parseProfileList(value: unknown): ProfileResponse[] {
+	if (!isProfileList(value)) {
+		throw new Error("Malformed ProfileResponse payload");
 	}
 	return value;
 }
@@ -286,4 +352,45 @@ export async function fetchWordsRound(): Promise<WordsRoundResponse> {
 	return request<unknown>("/api/words/round")
 		.then(parseWordsRoundResponse)
 		.catch(withEndpointMessage("Failed to load Words round"));
+}
+
+export async function fetchProfiles(): Promise<ProfileResponse[]> {
+	return request<unknown>("/api/profiles")
+		.then(parseProfileList)
+		.catch(withEndpointMessage("Failed to load profiles"));
+}
+
+export async function createProfile(payload: ProfileRequest): Promise<ProfileResponse> {
+	return request<unknown>("/api/profiles", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(payload),
+	})
+		.then(parseProfile)
+		.catch(withEndpointMessage("Failed to save profile"));
+}
+
+export async function updateProfile(
+	profileId: number,
+	payload: ProfileRequest,
+): Promise<ProfileResponse> {
+	return request<unknown>(`/api/profiles/${profileId}`, {
+		method: "PUT",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(payload),
+	})
+		.then(parseProfile)
+		.catch(withEndpointMessage("Failed to save profile"));
+}
+
+export async function deleteProfile(profileId: number): Promise<ProfileResponse[]> {
+	return request<unknown>(`/api/profiles/${profileId}`, { method: "DELETE" })
+		.then(parseProfileList)
+		.catch(withEndpointMessage("Failed to delete profile"));
+}
+
+export async function activateProfile(profileId: number): Promise<ProfileResponse> {
+	return request<unknown>(`/api/profiles/${profileId}/activate`, { method: "POST" })
+		.then(parseProfile)
+		.catch(withEndpointMessage("Failed to activate profile"));
 }

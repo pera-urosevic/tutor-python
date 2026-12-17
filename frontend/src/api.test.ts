@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	activateProfile,
 	checkTranslation,
+	createProfile,
+	deleteProfile,
+	fetchProfiles,
 	fetchStory,
 	fetchWordsRound,
 	selectWord,
 	type StoryStateResponse,
+	updateProfile,
 } from "./api";
 
 const readyState: StoryStateResponse = {
@@ -38,6 +43,21 @@ const wordsRound = {
 	goal_index: 1,
 	options: ["monde", "chat", "chien", "maison", "table", "chaise"],
 	answer: "monde",
+};
+
+const profile = {
+	id: 1,
+	name: "Default",
+	is_active: true,
+	target_lang: "fr",
+	native_lang: "en",
+	direction: "ltr",
+	level: "intermediate",
+	lookup_url: "https://translate.google.com/?text={word}",
+	chat_model: "gemma4",
+	ai_url: "https://ai.example.test",
+	has_key: true,
+	llm_timeout: 300,
 };
 
 function okResponse(payload: unknown): FetchResponse {
@@ -119,5 +139,72 @@ describe("api", () => {
 		stubFetch({ ok: false, status: 409, json: async () => ({}) });
 
 		await expect(fetchWordsRound()).rejects.toThrow("Failed to load Words round: 409");
+	});
+
+	it("resolves profiles that report the key as has_key only", async () => {
+		stubFetch(okResponse([profile]));
+
+		const [loaded] = await fetchProfiles();
+
+		expect(loaded).toEqual(profile);
+		expect(loaded.has_key).toBe(true);
+		expect(loaded).not.toHaveProperty("ai_key");
+	});
+
+	it("rejects a malformed profile payload", async () => {
+		stubFetch(okResponse([{ ...profile, has_key: "yes" }]));
+
+		await expect(fetchProfiles()).rejects.toThrow("Malformed ProfileResponse payload");
+	});
+
+	it("rejects with the profiles endpoint message on a non-OK response", async () => {
+		stubFetch({ ok: false, status: 500, json: async () => ({}) });
+
+		await expect(fetchProfiles()).rejects.toThrow("Failed to load profiles: 500");
+	});
+
+	it("posts a profile and resolves the created one", async () => {
+		const fetchMock = stubFetch(okResponse(profile));
+
+		await expect(createProfile({ name: "Default" })).resolves.toEqual(profile);
+		expect(fetchMock).toHaveBeenCalledWith("/api/profiles", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ name: "Default" }),
+		});
+	});
+
+	it("updates a profile by id and resolves the updated one", async () => {
+		const renamed = { ...profile, name: "Renamed" };
+		const fetchMock = stubFetch(okResponse(renamed));
+
+		await expect(updateProfile(1, { name: "Renamed" })).resolves.toEqual(renamed);
+		expect(fetchMock).toHaveBeenCalledWith("/api/profiles/1", {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ name: "Renamed" }),
+		});
+	});
+
+	it("deletes a profile and resolves the remaining list", async () => {
+		const fetchMock = stubFetch(okResponse([]));
+
+		await expect(deleteProfile(1)).resolves.toEqual([]);
+		expect(fetchMock).toHaveBeenCalledWith("/api/profiles/1", { method: "DELETE" });
+	});
+
+	it("activates a profile and resolves it", async () => {
+		const fetchMock = stubFetch(okResponse(profile));
+
+		await expect(activateProfile(1)).resolves.toEqual(profile);
+		expect(fetchMock).toHaveBeenCalledWith("/api/profiles/1/activate", { method: "POST" });
+	});
+
+	it("rejects with the save endpoint message on a non-OK response", async () => {
+		stubFetch({ ok: false, status: 409, json: async () => ({}) });
+
+		await expect(createProfile({ name: "Default" })).rejects.toThrow(
+			"Failed to save profile: 409",
+		);
 	});
 });

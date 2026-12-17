@@ -150,6 +150,38 @@ describe("App", () => {
 		expect(fetchMock).not.toHaveBeenCalledWith("/api/story");
 	});
 
+	it("opens the profiles page from the landing page", async () => {
+		const profile = {
+			id: 1,
+			name: "Default",
+			is_active: true,
+			target_lang: "fr",
+			native_lang: "en",
+			direction: "ltr",
+			level: "intermediate",
+			lookup_url: "https://translate.google.com/?text={word}",
+			chat_model: "gemma4",
+			ai_url: "https://ai.example.test",
+			has_key: true,
+			llm_timeout: 300,
+		};
+		const fetchMock = vi.fn(async (url: unknown) => {
+			if (url === "/api/profiles") {
+				return okResponse([profile]);
+			}
+			throw new Error(`Unexpected fetch: ${String(url)}`);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		render(<App />);
+
+		fireEvent.click(screen.getByRole("link", { name: "Profiles" }));
+
+		expect(await screen.findByRole("heading", { name: "Profiles" })).toBeInTheDocument();
+		expect(await screen.findByRole("heading", { name: "Default" })).toBeInTheDocument();
+		expect(fetchMock).toHaveBeenCalledWith("/api/profiles");
+		expect(fetchMock).not.toHaveBeenCalledWith("/api/story");
+	});
+
 	it("renders every token and marks only the clicked word selected", async () => {
 		const { fetchMock, selectRequests } = stubFetch(async () => okResponse(selectResponse()));
 		const { container } = renderStories();

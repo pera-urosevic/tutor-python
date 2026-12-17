@@ -3,9 +3,14 @@ import styles from "./LandingPage.module.css";
 interface LandingPageProps {
 	onOpenStories: () => void;
 	onOpenWords: () => void;
+	onOpenProfiles: () => void;
 }
 
-export default function LandingPage({ onOpenStories, onOpenWords }: LandingPageProps) {
+export default function LandingPage({
+	onOpenStories,
+	onOpenWords,
+	onOpenProfiles,
+}: LandingPageProps) {
 	return (
 		<main className={`page ${styles["landing-page"]}`}>
 			<p className={styles["tagline"]}>Learn a language, one word at a time.</p>
@@ -27,6 +32,15 @@ export default function LandingPage({ onOpenStories, onOpenWords }: LandingPageP
 					}}
 				>
 					Words
+				</a>
+				<a
+					href="#profiles"
+					onClick={(event) => {
+						event.preventDefault();
+						onOpenProfiles();
+					}}
+				>
+					Profiles
 				</a>
 			</nav>
 		</main>
