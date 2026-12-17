@@ -1,13 +1,14 @@
 import random
+from dataclasses import replace
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from backend.config import Settings, validate_ai_settings
-from backend.db import Database, StorySummary
+from backend.config import Settings, SettingsStore, validate_ai_settings
+from backend.db import Database, Profile, StorySummary
 from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
 from backend.text import normalize, tokenize
 from backend.web.service import (
@@ -36,6 +37,8 @@ WORDS_OPTION_COUNT = 6
 WORDS_DISTRACTOR_COUNT = WORDS_OPTION_COUNT - 1
 WORDS_NO_STORY_TEXT = "No story is available for a Words round."
 WORDS_NOT_ENOUGH_GLOSSES_TEXT = "Not enough glossed words to build a Words round."
+PROFILE_NOT_FOUND_TEXT = "Profile not found"
+PROFILE_NAME_EXISTS_TEXT = "A profile with that name already exists"
 
 
 def is_allowed_origin(origin: str) -> bool:
@@ -210,6 +213,59 @@ class WordsRoundResponse(BaseModel):
 	answer: str
 
 
+class ProfileResponse(BaseModel):
+	id: int
+	name: str
+	is_active: bool
+	target_lang: str
+	native_lang: str
+	direction: str
+	level: str
+	lookup_url: str
+	chat_model: str
+	ai_url: str
+	has_key: bool
+	llm_timeout: float
+
+	@classmethod
+	def from_profile(cls, profile: Profile) -> Self:
+		return cls(
+			id=profile.id,
+			name=profile.name,
+			is_active=profile.is_active,
+			target_lang=profile.target_lang,
+			native_lang=profile.native_lang,
+			direction=profile.direction,
+			level=profile.level,
+			lookup_url=profile.lookup_url,
+			chat_model=profile.chat_model,
+			ai_url=profile.ai_url,
+			has_key=bool(profile.ai_key),
+			llm_timeout=profile.llm_timeout,
+		)
+
+
+class ProfileRequest(BaseModel):
+	name: str = Field(min_length=1)
+	target_lang: str | None = None
+	native_lang: str | None = None
+	direction: str | None = None
+	level: str | None = None
+	lookup_url: str | None = None
+	chat_model: str | None = None
+	ai_url: str | None = None
+	ai_key: str = ""
+	llm_timeout: float | None = None
+
+	@field_validator("name")
+	@classmethod
+	def _clean_name(cls, value: str) -> str:
+		name = value.strip()
+		if not name:
+			raise ValueError("name must not be blank")
+		return name
+
+
 def build_story_state(
 	settings: Settings,
 	generator: StoryGenerator,
@@ -261,6 +317,41 @@ def _story_or_404(settings: Settings, story_id: int | None) -> StoryPayload:
 	return story
 
 
+def merged_profile_settings(request: ProfileRequest, base: Settings, *, keep_key: bool) -> Settings:
+	"""Overlay a profile payload on stored settings and run the Settings validation."""
+	changes: dict[str, object] = {}
+	for name in (
+		"target_lang",
+		"native_lang",
+		"direction",
+		"level",
+		"lookup_url",
+		"chat_model",
+		"ai_url",
+		"llm_timeout",
+	):
+		value = getattr(request, name)
+		if value is not None:
+			changes[name] = value
+	if request.ai_key:
+		changes["ai_key"] = request.ai_key
+	elif not keep_key:
+		changes["ai_key"] = ""
+	try:
+		return replace(base, **changes)
+	except ValueError as error:
+		raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+def reseed_default_profile(database: Database, defaults: Settings) -> None:
+	"""Keep exactly one active row after the active profile is deleted."""
+	for profile in database.list_profiles():
+		if profile.name == "Default":
+			database.activate_profile(profile.id)
+			return
+	database.create_profile("Default", defaults, active=True)
+
+
 def build_words_round(settings: Settings, database: Database) -> WordsRoundResponse:
 	playable_stories: list[
 		tuple[StorySummary, StoryPayload, list[tuple[list[str], list[int]]]]
@@ -310,8 +401,16 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		dependencies=[Depends(verify_mutation_origin), Depends(verify_request_size)],
 	)
 
+	def current_settings(request: Request) -> Settings:
+		"""Read the shared holder so profile mutations apply without a restart."""
+		store: SettingsStore | None = getattr(request.app.state, "settings_store", None)
+		return store.settings if store is not None else settings
+
 	@router.get("/story", response_model=StoryStateResponse)
-	def get_story(story_id: int | None = None) -> StoryStateResponse:
+	def get_story(
+		settings: Annotated[Settings, Depends(current_settings)],
+		story_id: int | None = None,
+	) -> StoryStateResponse:
 		stories: list[StorySummary]
 		if story_id is None:
 			story = latest_story(settings)
@@ -330,7 +429,10 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		return build_story_state(settings, generator, story, stories, resolved_story_id)
 
 	@router.post("/select", response_model=SelectResponse)
-	def select_word(request: SelectRequest) -> SelectResponse:
+	def select_word(
+		request: SelectRequest,
+		settings: Annotated[Settings, Depends(current_settings)],
+	) -> SelectResponse:
 		story = _story_or_404(settings, request.story_id)
 		if not 0 <= request.sentence < len(story.sentences):
 			raise HTTPException(status_code=404, detail="Sentence not found")
@@ -365,7 +467,10 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		response_model=TranslationCheckResponse,
 		dependencies=[Depends(require_ai_settings)],
 	)
-	def check_translation(request: TranslationCheckRequest) -> TranslationCheckResponse:
+	def check_translation(
+		request: TranslationCheckRequest,
+		settings: Annotated[Settings, Depends(current_settings)],
+	) -> TranslationCheckResponse:
 		story = _story_or_404(settings, request.story_id)
 		text = request.translation.strip()
 		if not text:
@@ -380,7 +485,10 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		response_model=StoryStateResponse,
 		dependencies=[Depends(require_ai_settings)],
 	)
-	def regenerate_story(request: RegenerateRequest | None = None) -> StoryStateResponse:
+	def regenerate_story(
+		settings: Annotated[Settings, Depends(current_settings)],
+		request: RegenerateRequest | None = None,
+	) -> StoryStateResponse:
 		topic = ""
 		if request is not None and request.topic is not None:
 			topic = request.topic.strip()
@@ -394,7 +502,10 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		response_model=StoryStateResponse,
 		dependencies=[Depends(require_ai_settings)],
 	)
-	def upload_story(story_file: Annotated[UploadFile, File()]) -> StoryStateResponse:
+	def upload_story(
+		settings: Annotated[Settings, Depends(current_settings)],
+		story_file: Annotated[UploadFile, File()],
+	) -> StoryStateResponse:
 		story = latest_story(settings)
 		stories = story_summaries(settings)
 		text, upload_error = read_uploaded_text(story_file)
@@ -421,7 +532,10 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		return build_story_state(settings, generator, None, stories, None, state="generating")
 
 	@router.post("/story/delete", response_model=StoryStateResponse)
-	def delete_story(request: DeleteStoryRequest) -> StoryStateResponse:
+	def delete_story(
+		request: DeleteStoryRequest,
+		settings: Annotated[Settings, Depends(current_settings)],
+	) -> StoryStateResponse:
 		database = Database(Path(settings.db_path))
 		try:
 			database.delete_story(request.story_id)
@@ -436,11 +550,96 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		)
 
 	@router.get("/words/round", response_model=WordsRoundResponse)
-	def get_words_round() -> WordsRoundResponse:
+	def get_words_round(
+		settings: Annotated[Settings, Depends(current_settings)],
+	) -> WordsRoundResponse:
 		database = Database(Path(settings.db_path))
 		try:
 			return build_words_round(settings, database)
 		finally:
 			database.close()
+
+	@router.get("/profiles", response_model=list[ProfileResponse])
+	def list_profiles() -> list[ProfileResponse]:
+		database = Database(Path(settings.db_path))
+		try:
+			return [ProfileResponse.from_profile(profile) for profile in database.list_profiles()]
+		finally:
+			database.close()
+
+	@router.post("/profiles", response_model=ProfileResponse, status_code=201)
+	def create_profile(request: Request, profile: ProfileRequest) -> ProfileResponse:
+		store: SettingsStore = request.app.state.settings_store
+		profile_settings = merged_profile_settings(profile, store.settings, keep_key=False)
+		database = Database(Path(store.settings.db_path))
+		try:
+			if any(existing.name == profile.name for existing in database.list_profiles()):
+				raise HTTPException(status_code=409, detail=PROFILE_NAME_EXISTS_TEXT)
+			created = database.create_profile(profile.name, profile_settings)
+			if database.active_profile() is None:
+				created = database.activate_profile(created.id) or created
+		finally:
+			database.close()
+		store.refresh()
+		return ProfileResponse.from_profile(created)
+
+	@router.put("/profiles/{profile_id}", response_model=ProfileResponse)
+	def update_profile(
+		profile_id: int, request: Request, profile: ProfileRequest
+	) -> ProfileResponse:
+		store: SettingsStore = request.app.state.settings_store
+		database = Database(Path(store.settings.db_path))
+		try:
+			existing = database.get_profile(profile_id)
+			if existing is None:
+				raise HTTPException(status_code=404, detail=PROFILE_NOT_FOUND_TEXT)
+			if any(
+				other.id != profile_id and other.name == profile.name
+				for other in database.list_profiles()
+			):
+				raise HTTPException(status_code=409, detail=PROFILE_NAME_EXISTS_TEXT)
+			updated = database.update_profile(
+				profile_id,
+				profile.name,
+				merged_profile_settings(
+					profile, existing.to_settings(store.settings.db_path), keep_key=True
+				),
+			)
+		finally:
+			database.close()
+		if updated is None:
+			raise HTTPException(status_code=404, detail=PROFILE_NOT_FOUND_TEXT)
+		store.refresh()
+		return ProfileResponse.from_profile(updated)
+
+	@router.delete("/profiles/{profile_id}", response_model=list[ProfileResponse])
+	def delete_profile(profile_id: int, request: Request) -> list[ProfileResponse]:
+		store: SettingsStore = request.app.state.settings_store
+		db_path = store.settings.db_path
+		database = Database(Path(db_path))
+		try:
+			if database.get_profile(profile_id) is None:
+				raise HTTPException(status_code=404, detail=PROFILE_NOT_FOUND_TEXT)
+			database.delete_profile(profile_id)
+			if database.active_profile() is None:
+				reseed_default_profile(database, Settings(db_path=db_path))
+			profiles = database.list_profiles()
+		finally:
+			database.close()
+		store.refresh()
+		return [ProfileResponse.from_profile(profile) for profile in profiles]
+
+	@router.post("/profiles/{profile_id}/activate", response_model=ProfileResponse)
+	def activate_profile(profile_id: int, request: Request) -> ProfileResponse:
+		store: SettingsStore = request.app.state.settings_store
+		database = Database(Path(store.settings.db_path))
+		try:
+			activated = database.activate_profile(profile_id)
+		finally:
+			database.close()
+		if activated is None:
+			raise HTTPException(status_code=404, detail=PROFILE_NOT_FOUND_TEXT)
+		store.refresh()
+		return ProfileResponse.from_profile(activated)
 
 	return router
