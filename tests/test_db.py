@@ -46,7 +46,7 @@ def test_creates_missing_parent_directory(tmp_path: Path) -> None:
 	try:
 		row = database.connection.execute("PRAGMA user_version").fetchone()
 		assert row is not None
-		assert row[0] == 1
+		assert row[0] == 2
 	finally:
 		database.close()
 
@@ -61,7 +61,7 @@ def test_enables_wal_and_busy_timeout(db: Database) -> None:
 def test_sets_user_version(db: Database) -> None:
 	row = db.connection.execute("PRAGMA user_version").fetchone()
 	assert row is not None
-	assert row[0] == 1
+	assert row[0] == 2
 
 
 def test_reopening_keeps_data_and_version(tmp_path: Path) -> None:
@@ -74,7 +74,7 @@ def test_reopening_keeps_data_and_version(tmp_path: Path) -> None:
 		assert second.latest_story() == _story()
 		row = second.connection.execute("PRAGMA user_version").fetchone()
 		assert row is not None
-		assert row[0] == 1
+		assert row[0] == 2
 	finally:
 		second.close()
 
@@ -327,3 +327,186 @@ def test_random_gloss_tokens_filters_dedupes_excludes_and_limits(db: Database) -
 		"mesa",
 		"silla",
 	}
+
+
+def _settings(target_lang: str = "es", ai_key: str = "secret-key") -> Settings:
+	return Settings(
+		target_lang=target_lang,
+		native_lang="en",
+		direction="ltr",
+		level="intermediate",
+		lookup_url="https://example.com/?text={word}",
+		chat_model="gemma4",
+		ai_url="http://localhost:8080/v1",
+		ai_key=ai_key,
+		llm_timeout=120.0,
+		db_path="/tmp/tutor.db",
+	)
+
+
+def test_creates_profiles_table(db: Database) -> None:
+	rows = db.connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+	assert "profiles" in {row[0] for row in rows}
+
+
+def test_fresh_database_reports_migration_from_zero(db: Database) -> None:
+	assert db.migrated_from == 0
+
+
+def test_v1_database_migrates_and_keeps_stories(tmp_path: Path) -> None:
+	path = tmp_path / "tutor.db"
+	legacy = Database(path)
+	legacy.save_story(_story())
+	legacy.connection.execute("DROP INDEX profiles_single_active")
+	legacy.connection.execute("DROP TABLE profiles")
+	legacy.connection.execute("PRAGMA user_version = 1")
+	legacy.connection.commit()
+	legacy.close()
+
+	migrated = Database(path)
+	try:
+		assert migrated.migrated_from == 1
+		assert migrated.connection.execute("PRAGMA user_version").fetchone() == (2,)
+		assert migrated.latest_story() == _story()
+		seeded = migrated.seed_profile(_settings())
+		assert seeded is not None
+		assert seeded.name == "Default"
+		assert seeded.is_active is True
+		profiles = migrated.list_profiles()
+		assert len(profiles) == 1
+		assert profiles[0].is_active is True
+	finally:
+		migrated.close()
+
+
+def test_second_active_profile_raises(db: Database) -> None:
+	db.create_profile("Default", _settings(), active=True)
+	other = db.create_profile("Other", _settings())
+	with pytest.raises(sqlite3.IntegrityError):
+		db.connection.execute("UPDATE profiles SET is_active = 1 WHERE id = ?", (other.id,))
+	db.connection.rollback()
+
+
+def test_profile_round_trip(db: Database) -> None:
+	created = db.create_profile("Default", _settings(), active=True)
+	assert created.id > 0
+	assert created.name == "Default"
+	assert created.is_active is True
+	assert db.list_profiles() == [created]
+	assert db.get_profile(created.id) == created
+	assert db.active_profile() == created
+
+	updated = db.update_profile(created.id, "Renamed", _settings(target_lang="fr"))
+	assert updated is not None
+	assert updated.id == created.id
+	assert updated.name == "Renamed"
+	assert updated.target_lang == "fr"
+	assert updated.is_active is True
+
+	assert db.activate_profile(created.id) == updated
+	assert db.delete_profile(created.id) is True
+	assert db.list_profiles() == []
+	assert db.get_profile(created.id) is None
+	assert db.delete_profile(created.id) is False
+
+
+def test_update_missing_profile_returns_none(db: Database) -> None:
+	assert db.update_profile(999, "Missing", _settings()) is None
+
+
+def test_duplicate_profile_name_raises(db: Database) -> None:
+	db.create_profile("Default", _settings(), active=True)
+	with pytest.raises(sqlite3.IntegrityError):
+		db.create_profile("Default", _settings())
+
+
+def test_activate_profile_keeps_single_active(db: Database) -> None:
+	first = db.create_profile("First", _settings(), active=True)
+	second = db.create_profile("Second", _settings())
+
+	activated = db.activate_profile(second.id)
+
+	assert activated == db.get_profile(second.id)
+	assert activated is not None
+	assert activated.is_active is True
+	assert [profile.name for profile in db.list_profiles() if profile.is_active] == ["Second"]
+	reloaded = db.get_profile(first.id)
+	assert reloaded is not None
+	assert reloaded.is_active is False
+
+
+def test_create_active_profile_deactivates_previous(db: Database) -> None:
+	db.create_profile("First", _settings(), active=True)
+	db.create_profile("Second", _settings(), active=True)
+	assert [profile.name for profile in db.list_profiles() if profile.is_active] == ["Second"]
+
+
+def test_activate_missing_profile_returns_none(db: Database) -> None:
+	assert db.activate_profile(999) is None
+
+
+def test_seed_profile_imports_legacy_config_once(db: Database) -> None:
+	assert db.migrated_from == 0
+	seeded = db.seed_profile(_settings())
+	assert seeded is not None
+	assert seeded.name == "Default"
+	assert seeded.is_active is True
+	assert db.seed_profile(_settings(target_lang="fr")) is None
+	assert [profile.target_lang for profile in db.list_profiles()] == ["es"]
+
+
+def test_seed_profile_skips_already_migrated_database(tmp_path: Path) -> None:
+	path = tmp_path / "tutor.db"
+	Database(path).close()
+	database = Database(path)
+	try:
+		assert database.migrated_from == 2
+		assert database.seed_profile(_settings()) is None
+		assert database.list_profiles() == []
+	finally:
+		database.close()
+
+
+def test_ensure_default_profile_recreates_after_deleting_all(db: Database) -> None:
+	profile = db.create_profile("Default", _settings(), active=True)
+	db.delete_profile(profile.id)
+
+	recreated = db.ensure_default_profile(_settings())
+
+	assert recreated.name == "Default"
+	assert recreated.is_active is True
+	assert db.list_profiles() == [recreated]
+
+
+def test_ensure_default_profile_keeps_existing(db: Database) -> None:
+	existing = db.create_profile("Work", _settings(), active=True)
+	assert db.ensure_default_profile(_settings()) == existing
+	assert len(db.list_profiles()) == 1
+
+
+def test_profile_to_settings_keeps_db_path(db: Database) -> None:
+	profile = db.create_profile("Work", _settings(), active=True)
+
+	settings = profile.to_settings("/tmp/other.db")
+
+	assert settings.target_lang == "es"
+	assert settings.ai_key == "secret-key"
+	assert settings.db_path == "/tmp/other.db"
+
+
+def test_profile_key_is_hidden_from_repr(db: Database) -> None:
+	profile = db.create_profile("Work", _settings(), active=True)
+	assert "secret-key" not in repr(profile)
+
+
+def test_profile_read_errors_are_logged_not_raised(
+	db: Database, caplog: pytest.LogCaptureFixture
+) -> None:
+	db.connection.close()
+	with caplog.at_level(logging.ERROR, logger="backend.db"):
+		assert db.list_profiles() == []
+		assert db.get_profile(1) is None
+		assert db.active_profile() is None
+		assert db.delete_profile(1) is False
+		assert db.activate_profile(1) is None
+	assert caplog.text.count("SQLite error") == 5

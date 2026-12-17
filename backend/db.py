@@ -1,16 +1,19 @@
 import logging
 import random
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from backend.config import Settings
 from backend.schemas import StoryPayload, WordGloss
 from backend.text import normalize
 
 logger = logging.getLogger(__name__)
 
 BUSY_TIMEOUT_MS = 5000
+
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE stories (
@@ -33,6 +36,94 @@ CREATE TABLE glosses (
 	PRIMARY KEY (target_lang, native_lang, token, context_hash)
 );
 """
+
+_PROFILES_SCHEMA = """
+CREATE TABLE profiles (
+	id INTEGER PRIMARY KEY,
+	name TEXT NOT NULL UNIQUE,
+	is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
+	target_lang TEXT NOT NULL,
+	native_lang TEXT NOT NULL,
+	direction TEXT NOT NULL,
+	level TEXT NOT NULL,
+	lookup_url TEXT NOT NULL,
+	chat_model TEXT NOT NULL,
+	ai_url TEXT NOT NULL,
+	ai_key TEXT NOT NULL,
+	llm_timeout REAL NOT NULL
+);
+
+CREATE UNIQUE INDEX profiles_single_active ON profiles (is_active) WHERE is_active = 1;
+"""
+
+_PROFILE_COLUMNS = (
+	"id, name, is_active, target_lang, native_lang, direction, level, lookup_url,"
+	" chat_model, ai_url, ai_key, llm_timeout"
+)
+
+ProfileRow = tuple[int, str, int, str, str, str, str, str, str, str, str, float]
+
+
+@dataclass(frozen=True)
+class Profile:
+	id: int
+	name: str
+	is_active: bool
+	target_lang: str
+	native_lang: str
+	direction: str
+	level: str
+	lookup_url: str
+	chat_model: str
+	ai_url: str
+	ai_key: str = field(repr=False)
+	llm_timeout: float
+
+	def to_settings(self, db_path: str) -> Settings:
+		return Settings(
+			target_lang=self.target_lang,
+			native_lang=self.native_lang,
+			direction=self.direction,
+			level=self.level,
+			lookup_url=self.lookup_url,
+			chat_model=self.chat_model,
+			ai_url=self.ai_url,
+			ai_key=self.ai_key,
+			llm_timeout=self.llm_timeout,
+			db_path=db_path,
+		)
+
+
+def _settings_values(settings: Settings) -> tuple[object, ...]:
+	"""Return the Settings fields stored per profile, in table order."""
+	return (
+		settings.target_lang,
+		settings.native_lang,
+		settings.direction,
+		settings.level,
+		settings.lookup_url,
+		settings.chat_model,
+		settings.ai_url,
+		settings.ai_key,
+		settings.llm_timeout,
+	)
+
+
+def _profile_from_row(row: ProfileRow) -> Profile:
+	return Profile(
+		id=row[0],
+		name=row[1],
+		is_active=bool(row[2]),
+		target_lang=row[3],
+		native_lang=row[4],
+		direction=row[5],
+		level=row[6],
+		lookup_url=row[7],
+		chat_model=row[8],
+		ai_url=row[9],
+		ai_key=row[10],
+		llm_timeout=row[11],
+	)
 
 
 @dataclass(frozen=True)
@@ -68,9 +159,15 @@ class Database:
 			self.connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
 			row: tuple[int] | None = self.connection.execute("PRAGMA user_version").fetchone()
 			version = row[0] if row is not None else 0
+			self.migrated_from = version
 			if version < 1:
 				self.connection.executescript(_SCHEMA)
-				self.connection.execute("PRAGMA user_version = 1")
+				version = 1
+			if version < SCHEMA_VERSION:
+				self.connection.executescript(_PROFILES_SCHEMA)
+				version = SCHEMA_VERSION
+			if version != self.migrated_from:
+				self.connection.execute(f"PRAGMA user_version = {version}")
 				self.connection.commit()
 		except sqlite3.Error:
 			logger.exception("SQLite error while initializing %s", path)
@@ -151,6 +248,114 @@ class Database:
 		except sqlite3.Error:
 			logger.exception("SQLite error while deleting story %s", story_id)
 			return False
+
+	def list_profiles(self) -> list[Profile]:
+		try:
+			rows: list[ProfileRow] = self.connection.execute(
+				f"SELECT {_PROFILE_COLUMNS} FROM profiles ORDER BY id"
+			).fetchall()
+		except sqlite3.Error:
+			logger.exception("SQLite error while listing profiles")
+			return []
+		return [_profile_from_row(row) for row in rows]
+
+	def get_profile(self, profile_id: int) -> Profile | None:
+		try:
+			row: ProfileRow | None = self.connection.execute(
+				f"SELECT {_PROFILE_COLUMNS} FROM profiles WHERE id = ?", (profile_id,)
+			).fetchone()
+		except sqlite3.Error:
+			logger.exception("SQLite error while loading profile %s", profile_id)
+			return None
+		if row is None:
+			return None
+		return _profile_from_row(row)
+
+	def active_profile(self) -> Profile | None:
+		try:
+			row: ProfileRow | None = self.connection.execute(
+				f"SELECT {_PROFILE_COLUMNS} FROM profiles WHERE is_active = 1"
+			).fetchone()
+		except sqlite3.Error:
+			logger.exception("SQLite error while loading the active profile")
+			return None
+		if row is None:
+			return None
+		return _profile_from_row(row)
+
+	def create_profile(self, name: str, settings: Settings, *, active: bool = False) -> Profile:
+		with self.connection:
+			if active:
+				self.connection.execute("UPDATE profiles SET is_active = 0 WHERE is_active = 1")
+			cursor = self.connection.execute(
+				"INSERT INTO profiles (name, is_active, target_lang, native_lang, direction,"
+				" level, lookup_url, chat_model, ai_url, ai_key, llm_timeout)"
+				" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				(name, int(active), *_settings_values(settings)),
+			)
+		profile_id = cursor.lastrowid
+		if profile_id is None:
+			raise sqlite3.DatabaseError("profile insert did not return an id")
+		profile = self.get_profile(profile_id)
+		if profile is None:
+			raise sqlite3.DatabaseError(f"profile {profile_id} was not found after insert")
+		return profile
+
+	def update_profile(self, profile_id: int, name: str, settings: Settings) -> Profile | None:
+		with self.connection:
+			cursor = self.connection.execute(
+				"UPDATE profiles SET name = ?, target_lang = ?, native_lang = ?, direction = ?,"
+				" level = ?, lookup_url = ?, chat_model = ?, ai_url = ?, ai_key = ?,"
+				" llm_timeout = ? WHERE id = ?",
+				(name, *_settings_values(settings), profile_id),
+			)
+		if cursor.rowcount == 0:
+			return None
+		return self.get_profile(profile_id)
+
+	def delete_profile(self, profile_id: int) -> bool:
+		try:
+			cursor = self.connection.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
+			self.connection.commit()
+			return cursor.rowcount > 0
+		except sqlite3.Error:
+			logger.exception("SQLite error while deleting profile %s", profile_id)
+			return False
+
+	def activate_profile(self, profile_id: int) -> Profile | None:
+		try:
+			with self.connection:
+				row: tuple[int] | None = self.connection.execute(
+					"SELECT id FROM profiles WHERE id = ?", (profile_id,)
+				).fetchone()
+				if row is None:
+					return None
+				self.connection.execute(
+					"UPDATE profiles SET is_active = 0 WHERE is_active = 1 AND id != ?",
+					(profile_id,),
+				)
+				self.connection.execute(
+					"UPDATE profiles SET is_active = 1 WHERE id = ?", (profile_id,)
+				)
+		except sqlite3.Error:
+			logger.exception("SQLite error while activating profile %s", profile_id)
+			return None
+		return self.get_profile(profile_id)
+
+	def seed_profile(self, settings: Settings) -> Profile | None:
+		"""Import the legacy configuration as Default once, after the first migration."""
+		if self.migrated_from >= SCHEMA_VERSION or self.list_profiles():
+			return None
+		return self.create_profile("Default", settings, active=True)
+
+	def ensure_default_profile(self, defaults: Settings) -> Profile:
+		profile = self.active_profile()
+		if profile is not None:
+			return profile
+		profiles = self.list_profiles()
+		if profiles:
+			return profiles[0]
+		return self.create_profile("Default", defaults, active=True)
 
 	def put_gloss(
 		self,
