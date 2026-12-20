@@ -1,0 +1,36 @@
+.fab {
+	align-items: center;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 50%;
+	bottom: 1.5rem;
+	box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+	color: var(--foreground);
+	cursor: pointer;
+	display: flex;
+	font-size: 1.5rem;
+	height: 3.5rem;
+	justify-content: center;
+	line-height: 1;
+	padding: 0;
+	position: fixed;
+	right: 1.5rem;
+	transition:
+		border-color 0.15s ease,
+		color 0.15s ease,
+		transform 0.15s ease;
+	width: 3.5rem;
+	z-index: 10;
+}
+
+.fab:hover {
+	border-color: var(--accent);
+	color: var(--accent);
+	transform: translateY(-2px);
+}
+
+.fab:focus-visible {
+	border-color: var(--accent);
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}

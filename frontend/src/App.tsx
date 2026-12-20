@@ -6,6 +6,7 @@ import {
 	uploadStory,
 	type SentenceResponse,
 } from "./api";
+import HomeFab from "./components/HomeFab";
 import LandingPage from "./components/LandingPage";
 import Profiles from "./components/Profiles";
 import StoryBody from "./components/StoryBody";
@@ -127,13 +128,12 @@ export default function App() {
 		);
 	}
 
-	if (view === "words") {
-		return <Words />;
-	}
-
-	if (view === "profiles") {
-		return <Profiles />;
-	}
-
-	return <StoriesView />;
+	return (
+		<>
+			{view === "words" && <Words />}
+			{view === "profiles" && <Profiles />}
+			{view === "stories" && <StoriesView />}
+			<HomeFab onClick={() => setView("landing")} />
+		</>
+	);
 }

@@ -974,4 +974,46 @@ describe("App", () => {
 			{ translation: "Bonjour le monde.", story_id: 1 },
 		]);
 	});
+
+	it("shows the home FAB outside the landing page and returns home when clicked", async () => {
+		const fetchMock = vi.fn(async (url: unknown) => {
+			if (url === "/api/story") {
+				return okResponse(readyState);
+			}
+			if (url === "/api/words/round") {
+				return okResponse({
+					story_id: 1,
+					story_title: "Test story",
+					direction: "ltr",
+					sentence_tokens: ["Bonjour", "monde", "."],
+					goal_index: 1,
+					options: ["monde", "chat", "chien", "maison", "table", "chaise"],
+					answer: "monde",
+				});
+			}
+			if (url === "/api/profiles") {
+				return okResponse([]);
+			}
+			throw new Error(`Unexpected fetch: ${String(url)}`);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		render(<App />);
+
+		expect(screen.queryByRole("button", { name: "Home" })).not.toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("link", { name: "Stories" }));
+		expect(await screen.findByRole("heading", { name: "Test story" })).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Home" }));
+		expect(screen.getByRole("link", { name: "Stories" })).toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("link", { name: "Words" }));
+		expect(await screen.findByText("Round 1")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Home" }));
+		expect(screen.getByRole("link", { name: "Stories" })).toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("link", { name: "Profiles" }));
+		expect(await screen.findByText("No profiles yet.")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Home" }));
+		expect(screen.getByRole("link", { name: "Stories" })).toBeInTheDocument();
+	});
 });
