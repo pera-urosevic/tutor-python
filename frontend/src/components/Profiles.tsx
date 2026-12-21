@@ -240,7 +240,7 @@ export default function Profiles() {
 			<p className={styles["profiles-error"]} aria-live="polite">
 				{error ?? ""}
 			</p>
-			{profiles === null ? (
+			{form !== null ? null : profiles === null ? (
 				<p>Loading...</p>
 			) : (
 				<>

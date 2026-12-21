@@ -140,6 +140,37 @@ describe("Profiles", () => {
 		expect("ai_key" in body).toBe(false);
 	});
 
+	it("shows only the form while editing and returns to the list on cancel", async () => {
+		await renderProfiles();
+
+		fireEvent.click(within(profileItem("Default")).getByRole("button", { name: "Edit" }));
+
+		expect(screen.getByRole("heading", { name: "Edit profile" })).toBeInTheDocument();
+		expect(screen.queryByRole("heading", { name: "Default" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Add profile" })).not.toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+		expect(screen.getByRole("heading", { name: "Default" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Add profile" })).toBeInTheDocument();
+		expect(screen.queryByRole("heading", { name: "Edit profile" })).not.toBeInTheDocument();
+	});
+
+	it("shows only the form while adding and returns to the list on cancel", async () => {
+		await renderProfiles();
+
+		fireEvent.click(screen.getByRole("button", { name: "Add profile" }));
+
+		expect(screen.getByRole("heading", { name: "Add profile" })).toBeInTheDocument();
+		expect(screen.queryByRole("heading", { name: "Default" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Add profile" })).not.toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+		expect(screen.getByRole("heading", { name: "Default" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Add profile" })).toBeInTheDocument();
+	});
+
 	it("sends the typed key when the key field is filled in", async () => {
 		const { container, requests } = await renderProfiles(async (request) => {
 			if (request.url === "/api/profiles/1" && request.init?.method === "PUT") {

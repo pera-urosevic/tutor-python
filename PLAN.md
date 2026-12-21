@@ -111,7 +111,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 ### 4. Configuration
 
 - Profiles live in the `profiles` table of the SQLite database at `TUTOR_DB_PATH` (default `~/.local/share/tutor/tutor.db`); the active profile supplies every `Settings` field except `db_path`.
-- The Profiles page (React, backed by `/api/profiles`) lists, creates, edits, activates, and deletes profiles. Activating switches the single active row, and `SettingsStore` refreshes after every mutation so the API reads the new settings without a restart.
+- The Profiles page (React, backed by `/api/profiles`) lists, creates, edits, activates, and deletes profiles. The add/edit form replaces the list while it is open. Activating switches the single active row, and `SettingsStore` refreshes after every mutation so the API reads the new settings without a restart.
 - On the first migration from a pre-profile database, `~/.config/tutor/config.toml` plus the legacy `TUTOR_*`, `AI_API_URL`, and `AI_API_KEY` environment variables are imported once into a `Default` profile; afterwards they are ignored and the legacy file is left untouched.
 - Keys: `target_lang`, `native_lang`, `direction`, `level`, `lookup_url`, `chat_model`, `ai_url`, `ai_key`, `llm_timeout` (stored per profile; `db_path` comes from `TUTOR_DB_PATH`).
 - `direction` is `ltr` (default) or `rtl`; it sets the `dir` attribute on the story title and reader only, and any other value raises `ValueError` when the profile is validated.
