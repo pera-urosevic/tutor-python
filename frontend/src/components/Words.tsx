@@ -3,7 +3,7 @@ import { fetchWordsRound, type WordsRoundResponse } from "../api";
 import { useSequenceGuard } from "../hooks/useSequenceGuard";
 import styles from "./Words.module.css";
 
-const ADVANCE_DELAY_MS = 1000;
+const ADVANCE_DELAY_MS = 5000;
 const LOAD_ERROR_TEXT = "Could not load a Words round.";
 
 type Feedback = "correct" | "wrong";

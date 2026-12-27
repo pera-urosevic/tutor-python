@@ -93,7 +93,7 @@ describe("Words", () => {
 		}
 	});
 
-	it("fills the blank with positive feedback on a correct choice and advances after 1000 ms", async () => {
+	it("fills the blank with positive feedback on a correct choice and advances after 5000 ms", async () => {
 		vi.useFakeTimers();
 		const { getCallCount } = stubRoundFetch(async (callIndex) =>
 			okResponse(callIndex === 0 ? roundOne : roundTwo),
@@ -115,7 +115,7 @@ describe("Words", () => {
 			expect(button).toBeDisabled();
 		}
 
-		await advanceTimers(999);
+		await advanceTimers(4999);
 		expect(screen.getByText("Round 1")).toBeInTheDocument();
 		expect(getCallCount()).toBe(1);
 
@@ -210,7 +210,7 @@ describe("Words", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "zorro" }));
 		unmount();
-		await advanceTimers(1000);
+		await advanceTimers(5000);
 
 		expect(getCallCount()).toBe(1);
 	});
