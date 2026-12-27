@@ -115,9 +115,29 @@ export default function Words() {
 							);
 						})}
 					</div>
-					{feedback !== null ? (
-						<p className={feedback === "correct" ? `${styles["words-feedback"]} ${styles["words-feedback-correct"]}` : `${styles["words-feedback"]} ${styles["words-feedback-wrong"]}`} role="status">
-							{feedback === "correct" ? "Correct!" : "Not quite. Try again."}
+					{feedback === "wrong" ? (
+						<p className={`${styles["words-feedback"]} ${styles["words-feedback-wrong"]}`} role="status">
+							Not quite. Try again.
+						</p>
+					) : feedback === "correct" && round !== null ? (
+						<p className={`${styles["words-feedback"]} ${styles["words-feedback-correct"]}`} role="status">
+							{round.lookup_link !== null ? (
+								<a className={styles["words-answer"]} href={round.lookup_link} target="_blank" rel="noopener noreferrer" dir={round.direction}>
+									{round.answer}
+								</a>
+							) : (
+								<span className={styles["words-answer"]} dir={round.direction}>
+									{round.answer}
+								</span>
+							)}
+							{round.gloss !== null ? (
+								<>
+									<span className={styles["words-answer-translation"]}>{round.gloss.translation}</span>
+									<span className={styles["words-answer-pronunciation"]}>
+										{round.gloss.pronunciation || "(no pronunciation)"}
+									</span>
+								</>
+							) : null}
 						</p>
 					) : null}
 				</>

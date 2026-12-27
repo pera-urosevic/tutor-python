@@ -3,6 +3,8 @@ __pycache__
 *.pyo
 *.pyd
 *.so
+*.sh
 *~.*
+
 frontend/node_modules/
 backend/web/static/react/

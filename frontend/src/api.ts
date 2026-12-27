@@ -39,6 +39,8 @@ export interface WordsRoundResponse {
 	goal_index: number;
 	options: string[];
 	answer: string;
+	gloss: WordGlossResponse | null;
+	lookup_link: string | null;
 }
 
 export interface WordGlossResponse {
@@ -218,7 +220,9 @@ function isWordsRoundResponse(value: unknown): value is WordsRoundResponse {
 		value.options.length === 6 &&
 		typeof value.answer === "string" &&
 		value.answer === value.sentence_tokens[value.goal_index] &&
-		value.options.includes(value.answer)
+		value.options.includes(value.answer) &&
+		isNullableRecord(value.gloss) &&
+		isNullableString(value.lookup_link)
 	);
 }
 

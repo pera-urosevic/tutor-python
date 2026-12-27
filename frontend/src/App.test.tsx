@@ -132,6 +132,14 @@ describe("App", () => {
 			goal_index: 1,
 			options: ["monde", "chat", "chien", "maison", "table", "chaise"],
 			answer: "monde",
+			gloss: {
+				surface: "monde",
+				lemma: "monde",
+				translation: "world",
+				pos: "NOUN",
+				pronunciation: null,
+			},
+			lookup_link: "https://translate.google.com/?text=monde",
 		};
 		const fetchMock = vi.fn(async (url: unknown) => {
 			if (url === "/api/words/round") {

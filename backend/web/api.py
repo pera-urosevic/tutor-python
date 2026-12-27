@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from backend.config import Settings, SettingsStore, validate_ai_settings
 from backend.db import Database, Profile, StorySummary
-from backend.schemas import StoryPayload, TranslationFeedback, WordGloss
+from backend.schemas import SentencePayload, StoryPayload, TranslationFeedback, WordGloss
 from backend.text import normalize, tokenize
 from backend.web.service import (
 	GENERATION_RUNNING_TEXT,
@@ -211,6 +211,8 @@ class WordsRoundResponse(BaseModel):
 	goal_index: int
 	options: list[str]
 	answer: str
+	gloss: WordGloss | None
+	lookup_link: str | None
 
 
 class ProfileResponse(BaseModel):
@@ -354,24 +356,24 @@ def reseed_default_profile(database: Database, defaults: Settings) -> None:
 
 def build_words_round(settings: Settings, database: Database) -> WordsRoundResponse:
 	playable_stories: list[
-		tuple[StorySummary, StoryPayload, list[tuple[list[str], list[int]]]]
+		tuple[StorySummary, StoryPayload, list[tuple[SentencePayload, list[str], list[int]]]]
 	] = []
 	for summary in database.list_stories(settings.target_lang, settings.native_lang):
 		story = database.get_story(summary.id)
 		if story is None:
 			continue
-		sentences: list[tuple[list[str], list[int]]] = []
+		sentences: list[tuple[SentencePayload, list[str], list[int]]] = []
 		for sentence in story.sentences:
 			tokens = tokenize(sentence.text)
 			word_indices = [index for index, token in enumerate(tokens) if normalize(token)]
 			if word_indices:
-				sentences.append((tokens, word_indices))
+				sentences.append((sentence, tokens, word_indices))
 		if sentences:
 			playable_stories.append((summary, story, sentences))
 	if not playable_stories:
 		raise HTTPException(status_code=404, detail=WORDS_NO_STORY_TEXT)
 	summary, story, sentences = random.choice(playable_stories)
-	tokens, word_indices = random.choice(sentences)
+	sentence, tokens, word_indices = random.choice(sentences)
 	goal_index = random.choice(word_indices)
 	answer = tokens[goal_index]
 	distractors = database.random_gloss_tokens(
@@ -384,6 +386,10 @@ def build_words_round(settings: Settings, database: Database) -> WordsRoundRespo
 		raise HTTPException(status_code=409, detail=WORDS_NOT_ENOUGH_GLOSSES_TEXT)
 	options = [answer, *distractors]
 	random.shuffle(options)
+	gloss = find_gloss(sentence, answer)
+	lookup_link = (
+		settings.lookup_url.replace("{word}", quote(answer)) if settings.lookup_url else None
+	)
 	return WordsRoundResponse(
 		story_id=summary.id,
 		story_title=story.title,
@@ -392,6 +398,8 @@ def build_words_round(settings: Settings, database: Database) -> WordsRoundRespo
 		goal_index=goal_index,
 		options=options,
 		answer=answer,
+		gloss=gloss,
+		lookup_link=lookup_link,
 	)
 
 

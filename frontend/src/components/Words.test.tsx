@@ -12,6 +12,14 @@ const roundOne = {
 	goal_index: 1,
 	options: ["gato", "zorro", "casa", "perro", "mesa", "silla"],
 	answer: "zorro",
+	gloss: {
+		surface: "zorro",
+		lemma: "zorro",
+		translation: "fox",
+		pos: "NOUN",
+		pronunciation: "ˈθor.ro",
+	},
+	lookup_link: "https://translate.google.com/?text=zorro",
 };
 
 const roundTwo = {
@@ -22,6 +30,14 @@ const roundTwo = {
 	goal_index: 0,
 	options: ["Hola", "gato", "casa", "perro", "mesa", "silla"],
 	answer: "Hola",
+	gloss: {
+		surface: "Hola",
+		lemma: "holá",
+		translation: "hello",
+		pos: "INTJ",
+		pronunciation: null,
+	},
+	lookup_link: "https://translate.google.com/?text=Hola",
 };
 
 function stubRoundFetch(handler: (callIndex: number) => Promise<FetchResponse>) {
@@ -91,7 +107,10 @@ describe("Words", () => {
 		const sentence = document.querySelector(".words-sentence");
 		expect(sentence?.querySelector(".words-blank")).toHaveTextContent("zorro");
 		expect(sentence?.querySelector(".words-blank")).toHaveClass("words-blank-correct");
-		expect(screen.getByText("Correct!")).toBeInTheDocument();
+		const link = screen.getByRole("link", { name: "zorro" });
+		expect(link).toHaveAttribute("href", "https://translate.google.com/?text=zorro");
+		expect(screen.getByText("fox")).toBeInTheDocument();
+		expect(screen.getByText("ˈθor.ro")).toBeInTheDocument();
 		for (const button of screen.getAllByRole("button")) {
 			expect(button).toBeDisabled();
 		}
@@ -106,6 +125,19 @@ describe("Words", () => {
 		const nextAnswer = screen.getByRole("button", { name: "Hola" });
 		expect(nextAnswer).toBeInTheDocument();
 		expect(nextAnswer).not.toBeDisabled();
+	});
+
+	it("renders the answer as a lookup link only when the gloss is null", async () => {
+		stubRoundFetch(async () => okResponse({ ...roundOne, gloss: null }));
+		render(<Words />);
+
+		const answer = await screen.findByRole("button", { name: "zorro" });
+		fireEvent.click(answer);
+
+		const link = screen.getByRole("link", { name: "zorro" });
+		expect(link).toHaveAttribute("href", "https://translate.google.com/?text=zorro");
+		expect(screen.queryByText("fox")).not.toBeInTheDocument();
+		expect(screen.queryByText("(no pronunciation)")).not.toBeInTheDocument();
 	});
 
 	it("shows negative feedback and disables only the wrong option", async () => {

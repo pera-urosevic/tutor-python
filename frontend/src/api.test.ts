@@ -43,6 +43,14 @@ const wordsRound = {
 	goal_index: 1,
 	options: ["monde", "chat", "chien", "maison", "table", "chaise"],
 	answer: "monde",
+	gloss: {
+		surface: "monde",
+		lemma: "monde",
+		translation: "world",
+		pos: "NOUN",
+		pronunciation: null,
+	},
+	lookup_link: "https://translate.google.com/?text=monde",
 };
 
 const profile = {
@@ -127,6 +135,13 @@ describe("api", () => {
 		stubFetch(okResponse(wordsRound));
 
 		await expect(fetchWordsRound()).resolves.toEqual(wordsRound);
+	});
+
+	it("resolves a Words round with a null gloss and lookup link", async () => {
+		const withoutGloss = { ...wordsRound, gloss: null, lookup_link: null };
+		stubFetch(okResponse(withoutGloss));
+
+		await expect(fetchWordsRound()).resolves.toEqual(withoutGloss);
 	});
 
 	it("rejects a malformed Words round payload", async () => {

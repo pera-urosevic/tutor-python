@@ -76,7 +76,21 @@
 }
 
 .words-feedback-correct {
+	align-items: baseline;
 	color: var(--accent);
+	display: flex;
+	gap: 0.5rem;
+}
+
+.words-answer {
+	color: var(--accent);
+	font-weight: 600;
+}
+
+.words-answer-translation,
+.words-answer-pronunciation {
+	color: var(--muted);
+	font-weight: 400;
 }
 
 .words-feedback-wrong {

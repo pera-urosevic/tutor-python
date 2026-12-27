@@ -1,4 +1,5 @@
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -189,3 +190,51 @@ def test_round_returns_409_when_fewer_than_five_distractors_exist(tmp_path: Path
 
 	assert response.status_code == 409
 	assert response.json()["detail"] == WORDS_NOT_ENOUGH_GLOSSES_TEXT
+
+
+def make_glossed_story(title: str, text: str, glosses: list[WordGloss]) -> StoryPayload:
+	return StoryPayload(
+		title=title,
+		target_lang="es",
+		native_lang="en",
+		sentences=[SentencePayload(text=text, glosses=glosses)],
+	)
+
+
+def test_round_returns_the_answer_payload_gloss_and_lookup_link(tmp_path: Path) -> None:
+	gloss = WordGloss(
+		surface="zorro",
+		lemma="zorro",
+		translation="fox",
+		pos="NOUN",
+		pronunciation="ˈθor.ro",
+	)
+	client, _ = make_client(
+		tmp_path,
+		[make_glossed_story("El zorro", "Zorro.", [gloss])],
+		["perro", "gato", "casa", "mesa", "silla"],
+	)
+
+	response = client.get("/api/words/round")
+
+	assert response.status_code == 200
+	payload = response.json()
+	assert payload["answer"] == "Zorro."
+	assert payload["gloss"] == gloss.model_dump()
+	assert payload["lookup_link"].endswith(quote(payload["answer"]))
+
+
+def test_round_returns_null_gloss_when_the_answer_has_no_payload_gloss(tmp_path: Path) -> None:
+	client, _ = make_client(
+		tmp_path,
+		[make_story("El zorro", ["Zorro."])],
+		["perro", "gato", "casa", "mesa", "silla"],
+	)
+
+	response = client.get("/api/words/round")
+
+	assert response.status_code == 200
+	payload = response.json()
+	assert payload["answer"] == "Zorro."
+	assert payload["gloss"] is None
+	assert payload["lookup_link"].endswith(quote(payload["answer"]))
