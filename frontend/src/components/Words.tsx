@@ -35,7 +35,7 @@ export default function Words() {
 			});
 	}, [isStale, nextSequence]);
 
-	const loadRound = useCallback(() => {
+	const loadRound = () => {
 		if (advanceTimerRef.current !== null) {
 			window.clearTimeout(advanceTimerRef.current);
 			advanceTimerRef.current = null;
@@ -46,7 +46,7 @@ export default function Words() {
 		setWrongIndices([]);
 		setFeedback(null);
 		requestRound();
-	}, [requestRound]);
+	};
 
 	useEffect(() => {
 		requestRound();
@@ -59,10 +59,10 @@ export default function Words() {
 		};
 	}, [requestRound, nextSequence]);
 
-	const advanceRound = useCallback(() => {
+	const advanceRound = () => {
 		setRoundNumber((number) => number + 1);
 		loadRound();
-	}, [loadRound]);
+	};
 
 	const handleOptionClick = (index: number) => {
 		if (round === null || solved || wrongIndices.includes(index)) {

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useRef } from "react";
 
 export interface SequenceGuard {
 	/** Start a new request and return the sequence that identifies it. */
@@ -21,5 +21,5 @@ export function useSequenceGuard(): SequenceGuard {
 
 	const isStale = useCallback((sequence: number) => sequence !== sequenceRef.current, []);
 
-	return useMemo(() => ({ next, isStale }), [next, isStale]);
+	return { next, isStale };
 }

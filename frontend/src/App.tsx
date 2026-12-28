@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import {
 	deleteStory,
 	fetchStory,
@@ -22,48 +22,32 @@ function StoriesView() {
 	const { storyState, pendingCount, buttonsDisabled, isGenerating, runStoryMutation } =
 		useStoryState();
 
-	const handleRetry = useCallback(async () => {
+	const handleRetry = async () => {
 		if (pendingCount > 0 || isGenerating) {
 			return;
 		}
 		await runStoryMutation(() => regenerateStory());
-	}, [isGenerating, pendingCount, runStoryMutation]);
+	};
 
-	const handleNewStory = useCallback(
-		(topic: string) => {
-			void runStoryMutation(() => regenerateStory(topic));
-		},
-		[runStoryMutation],
-	);
+	const handleNewStory = (topic: string) => {
+		void runStoryMutation(() => regenerateStory(topic));
+	};
 
-	const handleUploadStory = useCallback(
-		(file: File) => {
-			void runStoryMutation(() => uploadStory(file));
-		},
-		[runStoryMutation],
-	);
+	const handleUploadStory = (file: File) => {
+		void runStoryMutation(() => uploadStory(file));
+	};
 
-	const handleSelectStory = useCallback(
-		(storyId: number) => {
-			void runStoryMutation(() => fetchStory(storyId));
-		},
-		[runStoryMutation],
-	);
+	const handleSelectStory = (storyId: number) => {
+		void runStoryMutation(() => fetchStory(storyId));
+	};
 
-	const handleRemoveStory = useCallback(
-		(storyId: number) => {
-			void runStoryMutation(() => deleteStory(storyId));
-		},
-		[runStoryMutation],
-	);
+	const handleRemoveStory = (storyId: number) => {
+		void runStoryMutation(() => deleteStory(storyId));
+	};
 
 	const sentences = storyState?.story?.sentences ?? EMPTY_SENTENCES;
-	const words = useMemo(
-		() =>
-			sentences.flatMap((sentence) =>
-				sentence.tokens.map((_, token) => ({ sentence: sentence.index, token })),
-			),
-		[sentences],
+	const words = sentences.flatMap((sentence) =>
+		sentence.tokens.map((_, token) => ({ sentence: sentence.index, token })),
 	);
 
 	const { selected, inspectorResult, isLookingUp, handleSelect, handleClearSelection } =

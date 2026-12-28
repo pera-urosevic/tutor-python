@@ -90,23 +90,20 @@ export function useStoryState({
 		};
 	}, [isGenerating, applyStoryState, isStale, nextSequence]);
 
-	const runStoryMutation = useCallback(
-		async (request: () => Promise<StoryStateResponse>) => {
-			const sequence = nextSequence();
-			setPendingCount((count) => count + 1);
-			try {
-				const data = await request();
-				if (!isStale(sequence)) {
-					applyStoryState(data);
-				}
-			} catch {
-				// Keep the current state so the action can be tried again.
-			} finally {
-				setPendingCount((count) => count - 1);
+	const runStoryMutation = async (request: () => Promise<StoryStateResponse>) => {
+		const sequence = nextSequence();
+		setPendingCount((count) => count + 1);
+		try {
+			const data = await request();
+			if (!isStale(sequence)) {
+				applyStoryState(data);
 			}
-		},
-		[applyStoryState, isStale, nextSequence],
-	);
+		} catch {
+			// Keep the current state so the action can be tried again.
+		} finally {
+			setPendingCount((count) => count - 1);
+		}
+	};
 
 	return { storyState, pendingCount, buttonsDisabled, isGenerating, runStoryMutation };
 }
