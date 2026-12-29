@@ -98,6 +98,7 @@ export function selectResponse(overrides: Partial<SelectResponse> = {}): SelectR
 		lookup_link: "https://example.test/lookup/monde",
 		sentence_lookup_link: "https://example.test/lookup/Bonjour%20monde.",
 		direction: "ltr",
+		audio_url: null,
 		...overrides,
 	};
 }

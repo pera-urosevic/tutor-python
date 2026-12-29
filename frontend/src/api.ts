@@ -66,6 +66,7 @@ export interface SelectResponse {
 	lookup_link: string | null;
 	sentence_lookup_link: string | null;
 	direction: string;
+	audio_url: string | null;
 }
 
 export interface TranslationCorrectionResponse {
@@ -193,7 +194,8 @@ function isSelectResponse(value: unknown): value is SelectResponse {
 		typeof value.sentence_text === "string" &&
 		isNullableString(value.lookup_link) &&
 		isNullableString(value.sentence_lookup_link) &&
-		typeof value.direction === "string"
+		typeof value.direction === "string" &&
+		isNullableString(value.audio_url)
 	);
 }
 

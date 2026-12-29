@@ -53,6 +53,24 @@ const wordsRound = {
 	lookup_link: "https://translate.google.com/?text=monde",
 };
 
+const selectPayload = {
+	idle_text: "Select a word",
+	gloss: {
+		surface: "monde",
+		lemma: "monde",
+		translation: "world",
+		pos: "NOUN",
+		pronunciation: null,
+	},
+	error: null,
+	word_text: "monde",
+	sentence_text: "Bonjour monde.",
+	lookup_link: "https://translate.google.com/?text=monde",
+	sentence_lookup_link: "https://translate.google.com/?text=Bonjour%20monde.",
+	direction: "ltr",
+	audio_url: "/api/audio?story_id=1&sentence=0",
+};
+
 const profile = {
 	id: 1,
 	name: "Default",
@@ -114,6 +132,37 @@ describe("api", () => {
 		stubFetch(okResponse({ ...readyState, stories: "not an array" }));
 
 		await expect(fetchStory()).rejects.toThrow("Malformed StoryStateResponse payload");
+	});
+
+	it("resolves a select payload with an audio URL", async () => {
+		stubFetch(okResponse(selectPayload));
+
+		await expect(selectWord({ sentence: 0, token: 1 })).resolves.toEqual(selectPayload);
+	});
+
+	it("resolves a select payload with a null audio URL", async () => {
+		const withoutAudio = { ...selectPayload, audio_url: null };
+		stubFetch(okResponse(withoutAudio));
+
+		await expect(selectWord({ sentence: 0, token: 1 })).resolves.toEqual(withoutAudio);
+	});
+
+	it("rejects a select payload without an audio URL", async () => {
+		const missingAudio: Record<string, unknown> = { ...selectPayload };
+		delete missingAudio.audio_url;
+		stubFetch(okResponse(missingAudio));
+
+		await expect(selectWord({ sentence: 0, token: 1 })).rejects.toThrow(
+			"Malformed SelectResponse payload",
+		);
+	});
+
+	it("rejects a select payload with a non-string audio URL", async () => {
+		stubFetch(okResponse({ ...selectPayload, audio_url: 42 }));
+
+		await expect(selectWord({ sentence: 0, token: 1 })).rejects.toThrow(
+			"Malformed SelectResponse payload",
+		);
 	});
 
 	it("rejects a malformed select payload", async () => {

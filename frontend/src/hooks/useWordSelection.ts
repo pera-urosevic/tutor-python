@@ -38,6 +38,7 @@ function selectError(
 		lookup_link: null,
 		sentence_lookup_link: null,
 		direction,
+		audio_url: null,
 	};
 }
 

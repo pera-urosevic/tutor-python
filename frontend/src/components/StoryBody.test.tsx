@@ -40,6 +40,7 @@ function gloss(overrides: Partial<SelectResponse> = {}): SelectResponse {
 		lookup_link: null,
 		sentence_lookup_link: null,
 		direction: "ltr",
+		audio_url: null,
 		...overrides,
 	};
 }
