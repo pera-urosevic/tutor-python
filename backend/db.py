@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 BUSY_TIMEOUT_MS = 5000
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _SCHEMA = """
 CREATE TABLE stories (
@@ -58,10 +58,10 @@ CREATE UNIQUE INDEX profiles_single_active ON profiles (is_active) WHERE is_acti
 
 _PROFILE_COLUMNS = (
 	"id, name, is_active, target_lang, native_lang, direction, level, lookup_url,"
-	" chat_model, ai_url, ai_key, llm_timeout"
+	" chat_model, ai_url, ai_key, llm_timeout, voice"
 )
 
-ProfileRow = tuple[int, str, int, str, str, str, str, str, str, str, str, float]
+ProfileRow = tuple[int, str, int, str, str, str, str, str, str, str, str, float, str]
 
 
 @dataclass(frozen=True)
@@ -78,6 +78,7 @@ class Profile:
 	ai_url: str
 	ai_key: str = field(repr=False)
 	llm_timeout: float
+	voice: str
 
 	def to_settings(self, db_path: str) -> Settings:
 		return Settings(
@@ -90,6 +91,7 @@ class Profile:
 			ai_url=self.ai_url,
 			ai_key=self.ai_key,
 			llm_timeout=self.llm_timeout,
+			voice=self.voice,
 			db_path=db_path,
 		)
 
@@ -106,6 +108,7 @@ def _settings_values(settings: Settings) -> tuple[object, ...]:
 		settings.ai_url,
 		settings.ai_key,
 		settings.llm_timeout,
+		settings.voice,
 	)
 
 
@@ -123,6 +126,7 @@ def _profile_from_row(row: ProfileRow) -> Profile:
 		ai_url=row[9],
 		ai_key=row[10],
 		llm_timeout=row[11],
+		voice=row[12],
 	)
 
 
@@ -163,9 +167,14 @@ class Database:
 			if version < 1:
 				self.connection.executescript(_SCHEMA)
 				version = 1
-			if version < SCHEMA_VERSION:
+			if version < 2:
 				self.connection.executescript(_PROFILES_SCHEMA)
-				version = SCHEMA_VERSION
+				version = 2
+			if version < 3:
+				self.connection.execute(
+					"ALTER TABLE profiles ADD COLUMN voice TEXT NOT NULL DEFAULT 'default'"
+				)
+				version = 3
 			if version != self.migrated_from:
 				self.connection.execute(f"PRAGMA user_version = {version}")
 				self.connection.commit()
@@ -289,8 +298,8 @@ class Database:
 				self.connection.execute("UPDATE profiles SET is_active = 0 WHERE is_active = 1")
 			cursor = self.connection.execute(
 				"INSERT INTO profiles (name, is_active, target_lang, native_lang, direction,"
-				" level, lookup_url, chat_model, ai_url, ai_key, llm_timeout)"
-				" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				" level, lookup_url, chat_model, ai_url, ai_key, llm_timeout, voice)"
+				" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 				(name, int(active), *_settings_values(settings)),
 			)
 		profile_id = cursor.lastrowid
@@ -306,7 +315,7 @@ class Database:
 			cursor = self.connection.execute(
 				"UPDATE profiles SET name = ?, target_lang = ?, native_lang = ?, direction = ?,"
 				" level = ?, lookup_url = ?, chat_model = ?, ai_url = ?, ai_key = ?,"
-				" llm_timeout = ? WHERE id = ?",
+				" llm_timeout = ?, voice = ? WHERE id = ?",
 				(name, *_settings_values(settings), profile_id),
 			)
 		if cursor.rowcount == 0:

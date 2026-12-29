@@ -14,6 +14,7 @@ const defaultProfile: ProfileResponse = {
 	level: "intermediate",
 	lookup_url: "https://translate.google.com/?text={word}",
 	chat_model: "gemma4",
+	voice: "default",
 	ai_url: "https://ai.example.test",
 	has_key: true,
 	llm_timeout: 300,
@@ -26,6 +27,7 @@ const schoolProfile: ProfileResponse = {
 	is_active: false,
 	target_lang: "de",
 	native_lang: "en",
+	voice: "de_DE",
 	has_key: false,
 };
 
@@ -85,6 +87,8 @@ describe("Profiles", () => {
 		expect(within(profileItem("Default")).getByText("set")).toBeInTheDocument();
 		expect(within(profileItem("School")).getByText("not set")).toBeInTheDocument();
 		expect(within(profileItem("Default")).getByText("fr ⇒ en")).toBeInTheDocument();
+		expect(within(profileItem("Default")).getByText("default")).toBeInTheDocument();
+		expect(within(profileItem("School")).getByText("de_DE")).toBeInTheDocument();
 		expect(within(profileItem("Default")).getByText("300s")).toBeInTheDocument();
 		expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
 	});
@@ -107,7 +111,10 @@ describe("Profiles", () => {
 		expect(await screen.findByRole("heading", { name: "Travel" })).toBeInTheDocument();
 		const post = requests.find((request) => request.init?.method === "POST");
 		expect(post?.url).toBe("/api/profiles");
-		expect(bodyOf(post as RecordedRequest)).toMatchObject({ name: "Travel" });
+		expect(bodyOf(post as RecordedRequest)).toMatchObject({
+			name: "Travel",
+			voice: "default",
+		});
 		expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
 	});
 
@@ -126,9 +133,13 @@ describe("Profiles", () => {
 		expect(keyInput).toHaveValue("");
 		expect(keyInput).toHaveAttribute("placeholder", "Leave empty to keep the current key.");
 		expect(container.querySelector("#profile-name")).toHaveValue("Default");
+		expect(screen.getByLabelText("Voice")).toHaveValue("default");
 
 		fireEvent.change(container.querySelector("#profile-name") as Element, {
 			target: { value: "Renamed" },
+		});
+		fireEvent.change(screen.getByLabelText("Voice"), {
+			target: { value: "fr_FR" },
 		});
 		fireEvent.submit(container.querySelector("form") as HTMLFormElement);
 
@@ -136,7 +147,12 @@ describe("Profiles", () => {
 		const put = requests.find((request) => request.init?.method === "PUT");
 		expect(put?.url).toBe("/api/profiles/1");
 		const body = bodyOf(put as RecordedRequest);
-		expect(body).toMatchObject({ name: "Renamed", target_lang: "fr", level: "intermediate" });
+		expect(body).toMatchObject({
+			name: "Renamed",
+			target_lang: "fr",
+			level: "intermediate",
+			voice: "fr_FR",
+		});
 		expect("ai_key" in body).toBe(false);
 	});
 

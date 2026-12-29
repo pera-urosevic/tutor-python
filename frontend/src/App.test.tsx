@@ -169,6 +169,7 @@ describe("App", () => {
 			level: "intermediate",
 			lookup_url: "https://translate.google.com/?text={word}",
 			chat_model: "gemma4",
+			voice: "default",
 			ai_url: "https://ai.example.test",
 			has_key: true,
 			llm_timeout: 300,

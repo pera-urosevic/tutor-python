@@ -25,6 +25,11 @@ def _validate_timeout(value: float) -> None:
 		raise ValueError(f"llm_timeout must be positive, got {value}")
 
 
+def _validate_voice(value: str) -> None:
+	if not value:
+		raise ValueError("voice must not be blank")
+
+
 def _parse_seconds(name: str, value: str | float) -> float:
 	try:
 		seconds = float(value)
@@ -42,6 +47,7 @@ class Settings:
 	level: str = "intermediate"
 	lookup_url: str = "https://translate.google.com/?sl=auto&tl=en&op=translate&text={word}"
 	chat_model: str = "gemma4"
+	voice: str = "default"
 	ai_url: str = ""
 	ai_key: str = field(default="", repr=False)
 	llm_timeout: float = 300.0
@@ -52,6 +58,8 @@ class Settings:
 		_validate_direction(self.direction)
 		_validate_level(self.level)
 		_validate_timeout(self.llm_timeout)
+		self.voice = self.voice.strip()
+		_validate_voice(self.voice)
 
 
 def validate_ai_settings(settings: Settings) -> None:
@@ -100,6 +108,8 @@ def legacy_settings(db_path: str) -> Settings:
 			_apply(settings, setting_field.name, env_value)
 	_validate_direction(settings.direction)
 	_validate_level(settings.level)
+	settings.voice = settings.voice.strip()
+	_validate_voice(settings.voice)
 	return settings
 
 

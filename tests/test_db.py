@@ -46,7 +46,7 @@ def test_creates_missing_parent_directory(tmp_path: Path) -> None:
 	try:
 		row = database.connection.execute("PRAGMA user_version").fetchone()
 		assert row is not None
-		assert row[0] == 2
+		assert row[0] == 3
 	finally:
 		database.close()
 
@@ -61,7 +61,7 @@ def test_enables_wal_and_busy_timeout(db: Database) -> None:
 def test_sets_user_version(db: Database) -> None:
 	row = db.connection.execute("PRAGMA user_version").fetchone()
 	assert row is not None
-	assert row[0] == 2
+	assert row[0] == 3
 
 
 def test_reopening_keeps_data_and_version(tmp_path: Path) -> None:
@@ -74,7 +74,7 @@ def test_reopening_keeps_data_and_version(tmp_path: Path) -> None:
 		assert second.latest_story() == _story()
 		row = second.connection.execute("PRAGMA user_version").fetchone()
 		assert row is not None
-		assert row[0] == 2
+		assert row[0] == 3
 	finally:
 		second.close()
 
@@ -329,7 +329,9 @@ def test_random_gloss_tokens_filters_dedupes_excludes_and_limits(db: Database) -
 	}
 
 
-def _settings(target_lang: str = "es", ai_key: str = "secret-key") -> Settings:
+def _settings(
+	target_lang: str = "es", ai_key: str = "secret-key", voice: str = "default"
+) -> Settings:
 	return Settings(
 		target_lang=target_lang,
 		native_lang="en",
@@ -337,6 +339,7 @@ def _settings(target_lang: str = "es", ai_key: str = "secret-key") -> Settings:
 		level="intermediate",
 		lookup_url="https://example.com/?text={word}",
 		chat_model="gemma4",
+		voice=voice,
 		ai_url="http://localhost:8080/v1",
 		ai_key=ai_key,
 		llm_timeout=120.0,
@@ -347,6 +350,16 @@ def _settings(target_lang: str = "es", ai_key: str = "secret-key") -> Settings:
 def test_creates_profiles_table(db: Database) -> None:
 	rows = db.connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
 	assert "profiles" in {row[0] for row in rows}
+
+
+def test_fresh_database_has_v3_profiles_voice_column(db: Database) -> None:
+	columns = {
+		row[1]: row for row in db.connection.execute("PRAGMA table_info(profiles)").fetchall()
+	}
+	assert "voice" in columns
+	assert columns["voice"][2] == "TEXT"
+	assert columns["voice"][3] == 1
+	assert columns["voice"][4] == "'default'"
 
 
 def test_fresh_database_reports_migration_from_zero(db: Database) -> None:
@@ -366,15 +379,87 @@ def test_v1_database_migrates_and_keeps_stories(tmp_path: Path) -> None:
 	migrated = Database(path)
 	try:
 		assert migrated.migrated_from == 1
-		assert migrated.connection.execute("PRAGMA user_version").fetchone() == (2,)
+		assert migrated.connection.execute("PRAGMA user_version").fetchone() == (3,)
 		assert migrated.latest_story() == _story()
 		seeded = migrated.seed_profile(_settings())
 		assert seeded is not None
 		assert seeded.name == "Default"
 		assert seeded.is_active is True
+		assert seeded.voice == "default"
 		profiles = migrated.list_profiles()
 		assert len(profiles) == 1
 		assert profiles[0].is_active is True
+	finally:
+		migrated.close()
+
+
+def test_v2_database_migrates_existing_profiles_to_v3_with_default_voice(
+	tmp_path: Path,
+) -> None:
+	path = tmp_path / "tutor.db"
+	legacy = sqlite3.connect(path)
+	legacy.executescript(
+		"""
+CREATE TABLE stories (
+	id INTEGER PRIMARY KEY,
+	title TEXT NOT NULL,
+	target_lang TEXT NOT NULL,
+	native_lang TEXT NOT NULL,
+	payload_json TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE glosses (
+	target_lang TEXT NOT NULL,
+	native_lang TEXT NOT NULL,
+	token TEXT NOT NULL,
+	context_hash TEXT NOT NULL,
+	lemma TEXT NOT NULL,
+	translation TEXT NOT NULL,
+	pos TEXT NOT NULL,
+	PRIMARY KEY (target_lang, native_lang, token, context_hash)
+);
+
+CREATE TABLE profiles (
+	id INTEGER PRIMARY KEY,
+	name TEXT NOT NULL UNIQUE,
+	is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
+	target_lang TEXT NOT NULL,
+	native_lang TEXT NOT NULL,
+	direction TEXT NOT NULL,
+	level TEXT NOT NULL,
+	lookup_url TEXT NOT NULL,
+	chat_model TEXT NOT NULL,
+	ai_url TEXT NOT NULL,
+	ai_key TEXT NOT NULL,
+	llm_timeout REAL NOT NULL
+);
+
+CREATE UNIQUE INDEX profiles_single_active ON profiles (is_active) WHERE is_active = 1;
+
+INSERT INTO profiles
+	(name, is_active, target_lang, native_lang, direction, level, lookup_url,
+	 chat_model, ai_url, ai_key, llm_timeout)
+VALUES
+	('Default', 1, 'es', 'en', 'ltr', 'intermediate',
+	 'https://example.com/?text={word}', 'gemma4', 'http://localhost:8080/v1',
+	 'secret-key', 120.0);
+
+PRAGMA user_version = 2;
+"""
+	)
+	legacy.commit()
+	legacy.close()
+
+	migrated = Database(path)
+	try:
+		assert migrated.migrated_from == 2
+		assert migrated.connection.execute("PRAGMA user_version").fetchone() == (3,)
+		profiles = migrated.list_profiles()
+		assert len(profiles) == 1
+		assert profiles[0].name == "Default"
+		assert profiles[0].voice == "default"
+		assert migrated.seed_profile(_settings()) is None
 	finally:
 		migrated.close()
 
@@ -396,11 +481,14 @@ def test_profile_round_trip(db: Database) -> None:
 	assert db.get_profile(created.id) == created
 	assert db.active_profile() == created
 
-	updated = db.update_profile(created.id, "Renamed", _settings(target_lang="fr"))
+	assert created.voice == "default"
+
+	updated = db.update_profile(created.id, "Renamed", _settings(target_lang="fr", voice="fr_FR"))
 	assert updated is not None
 	assert updated.id == created.id
 	assert updated.name == "Renamed"
 	assert updated.target_lang == "fr"
+	assert updated.voice == "fr_FR"
 	assert updated.is_active is True
 
 	assert db.activate_profile(created.id) == updated
@@ -460,7 +548,7 @@ def test_seed_profile_skips_already_migrated_database(tmp_path: Path) -> None:
 	Database(path).close()
 	database = Database(path)
 	try:
-		assert database.migrated_from == 2
+		assert database.migrated_from == 3
 		assert database.seed_profile(_settings()) is None
 		assert database.list_profiles() == []
 	finally:
@@ -485,12 +573,13 @@ def test_ensure_default_profile_keeps_existing(db: Database) -> None:
 
 
 def test_profile_to_settings_keeps_db_path(db: Database) -> None:
-	profile = db.create_profile("Work", _settings(), active=True)
+	profile = db.create_profile("Work", _settings(voice="en_GB"), active=True)
 
 	settings = profile.to_settings("/tmp/other.db")
 
 	assert settings.target_lang == "es"
 	assert settings.ai_key == "secret-key"
+	assert settings.voice == "en_GB"
 	assert settings.db_path == "/tmp/other.db"
 
 

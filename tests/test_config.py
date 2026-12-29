@@ -45,6 +45,7 @@ def test_defaults_without_config_file() -> None:
 		== "https://translate.google.com/?sl=auto&tl=en&op=translate&text={word}"
 	)
 	assert settings.chat_model == "gemma4"
+	assert settings.voice == "default"
 	assert settings.llm_timeout == 300.0
 	assert settings.db_path == os.environ["TUTOR_DB_PATH"]
 
@@ -155,6 +156,26 @@ def test_invalid_level_raises() -> None:
 		load_config()
 	with pytest.raises(ValueError):
 		Settings(level="expert")
+
+
+def test_voice_is_imported_from_toml_and_trimmed() -> None:
+	_write_config('voice = "  en_US  "\n')
+	assert load_config().voice == "en_US"
+
+
+def test_environment_overrides_toml_voice(monkeypatch: pytest.MonkeyPatch) -> None:
+	_write_config('voice = "en_US"\n')
+	monkeypatch.setenv("TUTOR_VOICE", "fr_FR")
+	assert load_config().voice == "fr_FR"
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_blank_voice_raises(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+	monkeypatch.setenv("TUTOR_VOICE", value)
+	with pytest.raises(ValueError):
+		load_config()
+	with pytest.raises(ValueError):
+		Settings(voice=value)
 
 
 def test_lookup_url_is_imported_from_toml() -> None:

@@ -63,6 +63,7 @@ const profile = {
 	level: "intermediate",
 	lookup_url: "https://translate.google.com/?text={word}",
 	chat_model: "gemma4",
+	voice: "default",
 	ai_url: "https://ai.example.test",
 	has_key: true,
 	llm_timeout: 300,
@@ -168,6 +169,12 @@ describe("api", () => {
 
 	it("rejects a malformed profile payload", async () => {
 		stubFetch(okResponse([{ ...profile, has_key: "yes" }]));
+
+		await expect(fetchProfiles()).rejects.toThrow("Malformed ProfileResponse payload");
+	});
+
+	it("rejects a profile payload without a string voice", async () => {
+		stubFetch(okResponse([{ ...profile, voice: 42 }]));
 
 		await expect(fetchProfiles()).rejects.toThrow("Malformed ProfileResponse payload");
 	});

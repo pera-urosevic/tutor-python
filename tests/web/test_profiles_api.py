@@ -39,6 +39,7 @@ def test_list_profiles_never_returns_the_key(tmp_path: Path) -> None:
 	profiles = response.json()
 	assert [profile["name"] for profile in profiles] == ["Default"]
 	assert profiles[0]["is_active"] is True
+	assert profiles[0]["voice"] == "default"
 	assert profiles[0]["has_key"] is True
 	assert "ai_key" not in response.text
 	assert "secret-key" not in response.text
@@ -102,6 +103,8 @@ def test_unknown_profile_id_returns_404(tmp_path: Path) -> None:
 		{"name": "Bad", "level": "expert"},
 		{"name": "Bad", "llm_timeout": 0},
 		{"name": "Bad", "llm_timeout": -1},
+		{"name": "Bad", "voice": ""},
+		{"name": "Bad", "voice": "   "},
 		{"name": "   "},
 	],
 )
@@ -110,6 +113,28 @@ def test_invalid_profile_values_return_422(tmp_path: Path, payload: dict[str, ob
 		response = client.post("/api/profiles", json=payload)
 
 	assert response.status_code == 422
+
+
+def test_create_profile_defaults_and_updates_voice(tmp_path: Path) -> None:
+	with make_client(tmp_path) as client:
+		created = client.post("/api/profiles", json={"name": "Work"})
+		assert created.status_code == 201
+		assert created.json()["voice"] == "default"
+
+		updated = client.put(
+			f"/api/profiles/{created.json()['id']}",
+			json={"name": "Work", "voice": "  fr_FR  "},
+		)
+		assert updated.status_code == 200
+		assert updated.json()["voice"] == "fr_FR"
+
+		blank = client.put(
+			f"/api/profiles/{created.json()['id']}",
+			json={"name": "Work", "voice": "   "},
+		)
+		assert blank.status_code == 422
+
+	assert {profile.name: profile.voice for profile in read_profiles(tmp_path)}["Work"] == "fr_FR"
 
 
 def test_update_invalid_values_return_422(tmp_path: Path) -> None:

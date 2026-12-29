@@ -225,6 +225,7 @@ class ProfileResponse(BaseModel):
 	level: str
 	lookup_url: str
 	chat_model: str
+	voice: str
 	ai_url: str
 	has_key: bool
 	llm_timeout: float
@@ -241,6 +242,7 @@ class ProfileResponse(BaseModel):
 			level=profile.level,
 			lookup_url=profile.lookup_url,
 			chat_model=profile.chat_model,
+			voice=profile.voice,
 			ai_url=profile.ai_url,
 			has_key=bool(profile.ai_key),
 			llm_timeout=profile.llm_timeout,
@@ -255,6 +257,7 @@ class ProfileRequest(BaseModel):
 	level: str | None = None
 	lookup_url: str | None = None
 	chat_model: str | None = None
+	voice: str | None = None
 	ai_url: str | None = None
 	ai_key: str = ""
 	llm_timeout: float | None = None
@@ -329,6 +332,7 @@ def merged_profile_settings(request: ProfileRequest, base: Settings, *, keep_key
 		"level",
 		"lookup_url",
 		"chat_model",
+		"voice",
 		"ai_url",
 		"llm_timeout",
 	):

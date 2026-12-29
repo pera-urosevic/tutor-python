@@ -26,6 +26,7 @@ interface ProfileFormValues {
 	level: string;
 	lookup_url: string;
 	chat_model: string;
+	voice: string;
 	ai_url: string;
 	ai_key: string;
 	llm_timeout: string;
@@ -51,6 +52,7 @@ const PROFILE_FIELDS: ProfileField[] = [
 	{ field: "level", label: "Level", options: LEVELS },
 	{ field: "lookup_url", label: "Lookup URL" },
 	{ field: "chat_model", label: "Chat model" },
+	{ field: "voice", label: "Voice" },
 	{ field: "ai_url", label: "AI URL" },
 	{ field: "ai_key", label: "API key", type: "password" },
 	{ field: "llm_timeout", label: "LLM timeout (seconds)", type: "number" },
@@ -64,6 +66,7 @@ const EMPTY_FORM_VALUES: ProfileFormValues = {
 	level: "intermediate",
 	lookup_url: "",
 	chat_model: "",
+	voice: "default",
 	ai_url: "",
 	ai_key: "",
 	llm_timeout: "",
@@ -78,6 +81,7 @@ function formValuesFromProfile(profile: ProfileResponse): ProfileFormValues {
 		level: profile.level,
 		lookup_url: profile.lookup_url,
 		chat_model: profile.chat_model,
+		voice: profile.voice,
 		ai_url: profile.ai_url,
 		ai_key: "",
 		llm_timeout: String(profile.llm_timeout),
@@ -93,6 +97,7 @@ function requestFromForm(values: ProfileFormValues): ProfileRequest {
 		level: values.level,
 		lookup_url: values.lookup_url.trim(),
 		chat_model: values.chat_model.trim(),
+		voice: values.voice.trim(),
 		ai_url: values.ai_url.trim(),
 	};
 	const timeout = values.llm_timeout.trim();
@@ -272,6 +277,8 @@ export default function Profiles() {
 										<dd>{profile.lookup_url}</dd>
 										<dt>Chat model</dt>
 										<dd>{profile.chat_model}</dd>
+										<dt>Voice</dt>
+										<dd>{profile.voice}</dd>
 										<dt>AI URL</dt>
 										<dd>{profile.ai_url}</dd>
 										<dt>API key</dt>

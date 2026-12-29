@@ -95,6 +95,7 @@ Notes:
 - `direction` and `level` are validated when a profile is saved: an invalid value returns `422` instead of being silently ignored.
 - `llm_timeout` is the per-request timeout in seconds for chat model calls; the retry budget for glossing and translation checking is twice that. It must be a positive number.
 - `lookup_url` is the URL template for the inspector links: `{word}` is replaced with the URL-encoded selected word or full sentence, any other braces stay literal, and `""` hides the links.
+- `voice` defaults to `"default"` and is passed to the `tts` command for sentence audio. It is trimmed and must not be blank; an empty value returns `422` when a profile is saved.
 - Story generation, glossing, and translation checking call an OpenAI-compatible endpoint (`chat_model` names the server-side model; the provider is always `openai`). Endpoints that need AI configuration return `400` with a clear message while the active profile has no `ai_url` or `ai_key`.
 - The API key is stored in the local SQLite database and is never returned by the API (profiles only report whether a key is set), so keep the database file readable by you alone and never share or commit it.
 
@@ -106,6 +107,7 @@ Notes:
 | `level`       | `intermediate`                              | Story difficulty. Must be one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent`; any other value is rejected.                                                   |
 | `lookup_url`  | `https://translate.google.com/?sl=auto&tl=en&op=translate&text={word}` | Inspector lookup links. The `{word}` placeholder is replaced with the URL-encoded selected word or full sentence; any other braces stay literal. Set to `""` to hide the links. |
 | `chat_model`  | `gemma4`                                    | Server-side model id used for story generation, glossing, and translation checking.                                                                                             |
+| `voice`       | `default`                                   | Voice name passed to `tts` for sentence audio. Trimmed; must not be blank (an empty value is rejected with `422`).                                                            |
 | `ai_url`      | empty                                       | Base URL of the OpenAI-compatible chat model endpoint.                                                                                                                          |
 | `ai_key`      | empty                                       | API key sent to the chat model endpoint. Stored in the database and never returned by the API.                                                                                  |
 | `llm_timeout` | `300`                                       | Per-request timeout in seconds for chat model calls. Must be a positive number; the retry deadline for glossing and translation checking is twice this value.                   |

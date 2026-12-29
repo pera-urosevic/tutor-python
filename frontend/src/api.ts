@@ -99,6 +99,7 @@ export interface ProfileResponse {
 	level: string;
 	lookup_url: string;
 	chat_model: string;
+	voice: string;
 	ai_url: string;
 	has_key: boolean;
 	llm_timeout: number;
@@ -112,6 +113,7 @@ export interface ProfileRequest {
 	level?: string;
 	lookup_url?: string;
 	chat_model?: string;
+	voice?: string;
 	ai_url?: string;
 	ai_key?: string;
 	llm_timeout?: number;
@@ -240,6 +242,7 @@ function isProfileResponse(value: unknown): value is ProfileResponse {
 		typeof value.level === "string" &&
 		typeof value.lookup_url === "string" &&
 		typeof value.chat_model === "string" &&
+		typeof value.voice === "string" &&
 		typeof value.ai_url === "string" &&
 		typeof value.has_key === "boolean" &&
 		typeof value.llm_timeout === "number"
