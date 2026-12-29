@@ -1,3 +1,4 @@
+import logging
 import sqlite3
 import threading
 import time
@@ -8,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend import chains
+from backend import audio, chains
 from backend.config import Settings
 from backend.db import Database
 from backend.schemas import SentencePayload, StoryPayload, WordGloss
@@ -71,6 +72,14 @@ def _fake_contextual_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
 		return WordGloss(surface=token, lemma=token, translation=f"gloss:{token}", pos="noun")
 
 	monkeypatch.setattr(chains, "lookup_gloss", fake_lookup)
+
+
+@pytest.fixture(autouse=True)
+def _fake_synthesizer(monkeypatch: pytest.MonkeyPatch) -> None:
+	def fake_synthesize(text: str, lang: str, voice: str) -> bytes:
+		return f"ogg:{lang}:{voice}:{text}".encode()
+
+	monkeypatch.setattr(audio, "synthesize_sentence", fake_synthesize)
 
 
 def test_existing_story_returns_without_generation(
@@ -149,6 +158,98 @@ def test_generated_story_is_glossed_before_saving(
 	assert stored is not None
 	assert [gloss.surface for gloss in stored.sentences[0].glosses] == ["foo", "bar", "baz."]
 	assert stored.sentences[0].glosses[-1].translation == "gloss:baz."
+
+
+def test_generated_story_stores_audio_for_every_sentence(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	settings = Settings(
+		db_path=str(tmp_path / "tutor.db"),
+		ai_url="http://127.0.0.1:1234/v1",
+		ai_key="test-key",
+		voice="emma",
+	)
+	story = StoryPayload(
+		title="Dos frases",
+		target_lang="es",
+		native_lang="en",
+		sentences=[
+			SentencePayload(text="El zorro corre.", glosses=[]),
+			SentencePayload(text="Hola mundo.", glosses=[]),
+		],
+	)
+	calls: list[tuple[str, str, str]] = []
+
+	def fake_synthesize(text: str, lang: str, voice: str) -> bytes:
+		calls.append((text, lang, voice))
+		return f"audio:{text}".encode()
+
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		return story
+
+	monkeypatch.setattr(audio, "synthesize_sentence", fake_synthesize)
+	monkeypatch.setattr(chains, "generate_story", fake_generate)
+	with TestClient(create_app(settings)) as client:
+		client.post("/api/story/regenerate", json={})
+		poll_title(client, "Dos frases")
+
+	database = Database(Path(settings.db_path))
+	try:
+		story_id = database.list_stories()[0].id
+		assert database.get_audio(story_id, 0) == b"audio:El zorro corre."
+		assert database.get_audio(story_id, 1) == b"audio:Hola mundo."
+	finally:
+		database.close()
+	assert calls == [
+		("El zorro corre.", "es", "emma"),
+		("Hola mundo.", "es", "emma"),
+	]
+
+
+def test_audio_failures_are_logged_and_skipped_without_failing_the_story(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+	caplog: pytest.LogCaptureFixture,
+) -> None:
+	settings = make_settings(tmp_path)
+	story = StoryPayload(
+		title="Fallos",
+		target_lang="es",
+		native_lang="en",
+		sentences=[
+			SentencePayload(text="Sin audio.", glosses=[]),
+			SentencePayload(text="Excepcion.", glosses=[]),
+			SentencePayload(text="Con audio.", glosses=[]),
+		],
+	)
+
+	def flaky_synthesize(text: str, _lang: str, _voice: str) -> bytes | None:
+		if text == "Sin audio.":
+			return None
+		if text == "Excepcion.":
+			raise RuntimeError("tts crashed")
+		return b"audio:ok"
+
+	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
+		return story
+
+	monkeypatch.setattr(audio, "synthesize_sentence", flaky_synthesize)
+	monkeypatch.setattr(chains, "generate_story", fake_generate)
+	with caplog.at_level(logging.ERROR, logger="backend.web.service"):
+		with TestClient(create_app(settings)) as client:
+			client.post("/api/story/regenerate", json={})
+			payload = poll_title(client, "Fallos")
+
+	assert payload["state"] == "ready"
+	database = Database(Path(settings.db_path))
+	try:
+		story_id = database.list_stories()[0].id
+		assert database.get_audio(story_id, 0) is None
+		assert database.get_audio(story_id, 1) is None
+		assert database.get_audio(story_id, 2) == b"audio:ok"
+	finally:
+		database.close()
+	assert caplog.text.count("Sentence audio synthesis failed") == 2
 
 
 def test_generation_error_reports_error_state(

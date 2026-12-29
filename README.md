@@ -5,7 +5,7 @@
 A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/) and a [React](https://react.dev/) frontend (Vite + TypeScript). It generates short stories in your target language, lets you read them word by word, glosses every word when the story is generated or uploaded, gives feedback on your translation, and includes a Words mode for guessing missing words in story sentences.
 
 - Stories are generated with LangChain using an OpenAI-compatible chat model.
-- Profiles, stories, and glosses are persisted in SQLite.
+- Profiles, stories, glosses, and sentence audio are persisted in SQLite.
 - Translation practice is reviewed by the same chat model.
 - Words rounds reuse saved stories and highlight one missing word with five gloss-cache distractors.
 - Developed with [Qwen4-35B-A3B](https://huggingface.co/blog/qwen4), [OpenCode](https://opencode.ai/), and [plan & develop skills](https://github.com/pera-urosevic/skills)
@@ -111,6 +111,12 @@ Notes:
 | `ai_url`      | empty                                       | Base URL of the OpenAI-compatible chat model endpoint.                                                                                                                          |
 | `ai_key`      | empty                                       | API key sent to the chat model endpoint. Stored in the database and never returned by the API.                                                                                  |
 | `llm_timeout` | `300`                                       | Per-request timeout in seconds for chat model calls. Must be a positive number; the retry deadline for glossing and translation checking is twice this value.                   |
+
+## Sentence audio
+
+When a story is generated or uploaded, each sentence is synthesized once with `tts --write <file.ogg> <text> <lang> <voice>` using the active profile's `target_lang` and `voice`. The resulting `.ogg` bytes are stored in the SQLite `audio` table keyed by `(story_id, sentence_index)`, so audio is not shared across stories. A failed `tts` call is logged and that sentence is skipped without failing the story.
+
+`GET /api/audio?story_id=<id>&sentence=<index>` serves an existing clip as `audio/ogg` with `Cache-Control: public, max-age=31536000, immutable`. It returns `404` when the story, sentence index, or audio row is missing, and it never synthesizes audio on demand: if a clip was not generated when the story was created, it stays unavailable. Deleting a story also deletes its audio rows.
 
 ## Development
 

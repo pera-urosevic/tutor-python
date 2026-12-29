@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 BUSY_TIMEOUT_MS = 5000
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 _SCHEMA = """
 CREATE TABLE stories (
@@ -54,6 +54,15 @@ CREATE TABLE profiles (
 );
 
 CREATE UNIQUE INDEX profiles_single_active ON profiles (is_active) WHERE is_active = 1;
+"""
+
+_AUDIO_SCHEMA = """
+CREATE TABLE audio (
+	story_id INTEGER NOT NULL,
+	sentence_index INTEGER NOT NULL,
+	ogg BLOB NOT NULL,
+	PRIMARY KEY (story_id, sentence_index)
+);
 """
 
 _PROFILE_COLUMNS = (
@@ -175,6 +184,9 @@ class Database:
 					"ALTER TABLE profiles ADD COLUMN voice TEXT NOT NULL DEFAULT 'default'"
 				)
 				version = 3
+			if version < 4:
+				self.connection.executescript(_AUDIO_SCHEMA)
+				version = 4
 			if version != self.migrated_from:
 				self.connection.execute(f"PRAGMA user_version = {version}")
 				self.connection.commit()
@@ -189,8 +201,8 @@ class Database:
 		except sqlite3.Error:
 			logger.exception("SQLite error while closing %s", self.path)
 
-	def save_story(self, story: StoryPayload) -> None:
-		self.connection.execute(
+	def save_story(self, story: StoryPayload) -> int:
+		cursor = self.connection.execute(
 			"INSERT INTO stories (title, target_lang, native_lang, payload_json, created_at)"
 			" VALUES (?, ?, ?, ?, ?)",
 			(
@@ -202,6 +214,10 @@ class Database:
 			),
 		)
 		self.connection.commit()
+		story_id = cursor.lastrowid
+		if story_id is None:
+			raise sqlite3.DatabaseError("story insert did not return an id")
+		return story_id
 
 	def latest_story(
 		self, target_lang: str | None = None, native_lang: str | None = None
@@ -251,12 +267,37 @@ class Database:
 
 	def delete_story(self, story_id: int) -> bool:
 		try:
-			cursor = self.connection.execute("DELETE FROM stories WHERE id = ?", (story_id,))
-			self.connection.commit()
+			with self.connection:
+				self.connection.execute("DELETE FROM audio WHERE story_id = ?", (story_id,))
+				cursor = self.connection.execute("DELETE FROM stories WHERE id = ?", (story_id,))
 			return cursor.rowcount > 0
 		except sqlite3.Error:
 			logger.exception("SQLite error while deleting story %s", story_id)
 			return False
+
+	def put_audio(self, story_id: int, sentence_index: int, ogg: bytes) -> None:
+		self.connection.execute(
+			"INSERT OR REPLACE INTO audio (story_id, sentence_index, ogg) VALUES (?, ?, ?)",
+			(story_id, sentence_index, ogg),
+		)
+		self.connection.commit()
+
+	def get_audio(self, story_id: int, sentence_index: int) -> bytes | None:
+		try:
+			row: tuple[bytes] | None = self.connection.execute(
+				"SELECT ogg FROM audio WHERE story_id = ? AND sentence_index = ?",
+				(story_id, sentence_index),
+			).fetchone()
+		except sqlite3.Error:
+			logger.exception(
+				"SQLite error while loading audio for story %s sentence %s",
+				story_id,
+				sentence_index,
+			)
+			return None
+		if row is None:
+			return None
+		return row[0]
 
 	def list_profiles(self) -> list[Profile]:
 		try:

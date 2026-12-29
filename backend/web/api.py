@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import quote, urlsplit
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
 from backend.config import Settings, SettingsStore, validate_ai_settings
@@ -183,6 +183,7 @@ class SelectResponse(BaseModel):
 	lookup_link: str | None
 	sentence_lookup_link: str | None
 	direction: str
+	audio_url: str | None
 
 
 class TranslationCheckRequest(BaseModel):
@@ -308,18 +309,21 @@ def build_story_state(
 	)
 
 
-def _story_or_404(settings: Settings, story_id: int | None) -> StoryPayload:
-	if story_id is None:
-		story = latest_story(settings)
-	else:
-		database = Database(Path(settings.db_path))
-		try:
-			story = database.get_story(story_id)
-		finally:
-			database.close()
-	if story is None:
-		raise HTTPException(status_code=404, detail="Story not found")
-	return story
+def _story_or_404(settings: Settings, story_id: int | None) -> tuple[int, StoryPayload]:
+	database = Database(Path(settings.db_path))
+	try:
+		if story_id is None:
+			stories = database.list_stories(settings.target_lang, settings.native_lang)
+			story = database.latest_story(settings.target_lang, settings.native_lang)
+			if story is None or not stories:
+				raise HTTPException(status_code=404, detail="Story not found")
+			return stories[0].id, story
+		story = database.get_story(story_id)
+		if story is None:
+			raise HTTPException(status_code=404, detail="Story not found")
+		return story_id, story
+	finally:
+		database.close()
 
 
 def merged_profile_settings(request: ProfileRequest, base: Settings, *, keep_key: bool) -> Settings:
@@ -445,7 +449,7 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		request: SelectRequest,
 		settings: Annotated[Settings, Depends(current_settings)],
 	) -> SelectResponse:
-		story = _story_or_404(settings, request.story_id)
+		story_id, story = _story_or_404(settings, request.story_id)
 		if not 0 <= request.sentence < len(story.sentences):
 			raise HTTPException(status_code=404, detail="Sentence not found")
 		selected_sentence = story.sentences[request.sentence]
@@ -463,6 +467,14 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		)
 		gloss = find_gloss(selected_sentence, surface)
 		error = LOOKUP_ERROR_TEXT if gloss is None else None
+		database = Database(Path(settings.db_path))
+		try:
+			has_audio = database.get_audio(story_id, request.sentence) is not None
+		finally:
+			database.close()
+		audio_url = (
+			f"/api/audio?story_id={story_id}&sentence={request.sentence}" if has_audio else None
+		)
 		return SelectResponse(
 			idle_text=IDLE_TEXT,
 			gloss=gloss,
@@ -472,6 +484,7 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 			lookup_link=lookup_link,
 			sentence_lookup_link=sentence_lookup_link,
 			direction=settings.direction,
+			audio_url=audio_url,
 		)
 
 	@router.post(
@@ -483,7 +496,7 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 		request: TranslationCheckRequest,
 		settings: Annotated[Settings, Depends(current_settings)],
 	) -> TranslationCheckResponse:
-		story = _story_or_404(settings, request.story_id)
+		_, story = _story_or_404(settings, request.story_id)
 		text = request.translation.strip()
 		if not text:
 			return TranslationCheckResponse(error=TRANSLATION_EMPTY_TEXT)
@@ -559,6 +572,26 @@ def create_api_router(settings: Settings, generator: StoryGenerator) -> APIRoute
 			generator.start()
 		return build_story_state(
 			settings, generator, story, stories, selected_story_id(story, stories)
+		)
+
+	@router.get("/audio")
+	def get_audio(story_id: int, sentence: int) -> Response:
+		database = Database(Path(settings.db_path))
+		try:
+			story = database.get_story(story_id)
+			if story is None:
+				raise HTTPException(status_code=404, detail="Story not found")
+			if not 0 <= sentence < len(story.sentences):
+				raise HTTPException(status_code=404, detail="Sentence not found")
+			ogg = database.get_audio(story_id, sentence)
+			if ogg is None:
+				raise HTTPException(status_code=404, detail="Audio not found")
+		finally:
+			database.close()
+		return Response(
+			content=ogg,
+			media_type="audio/ogg",
+			headers={"Cache-Control": "public, max-age=31536000, immutable"},
 		)
 
 	@router.get("/words/round", response_model=WordsRoundResponse)

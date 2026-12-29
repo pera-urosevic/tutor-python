@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import chains
+from backend import audio, chains
 from backend.config import Settings
 from backend.schemas import StoryPayload
 from backend.web.app import create_app
@@ -21,6 +21,14 @@ def _mock_story_generation(monkeypatch: pytest.MonkeyPatch) -> None:
 		)
 
 	monkeypatch.setattr(chains, "generate_story", fake_generate)
+
+
+@pytest.fixture(autouse=True)
+def _mock_sentence_audio(monkeypatch: pytest.MonkeyPatch) -> None:
+	def fake_synthesize(text: str, lang: str, voice: str) -> bytes:
+		return f"ogg:{lang}:{voice}:{text}".encode()
+
+	monkeypatch.setattr(audio, "synthesize_sentence", fake_synthesize)
 
 
 @pytest.fixture

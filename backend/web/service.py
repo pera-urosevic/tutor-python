@@ -3,7 +3,7 @@ import threading
 from pathlib import Path
 from typing import Literal
 
-from backend import chains
+from backend import audio, chains
 from backend.config import Settings, SettingsStore
 from backend.db import Database
 from backend.schemas import SentencePayload, StoryPayload, TranslationFeedback, WordGloss
@@ -61,7 +61,8 @@ class StoryGenerator:
 			glossed = gloss_story(settings, story)
 			database = Database(Path(settings.db_path))
 			try:
-				database.save_story(glossed)
+				story_id = database.save_story(glossed)
+				_synthesize_story_audio(settings, database, story_id, glossed)
 			finally:
 				database.close()
 		except Exception:
@@ -86,7 +87,8 @@ class StoryGenerator:
 			glossed = gloss_story(settings, story)
 			database = Database(Path(settings.db_path))
 			try:
-				database.save_story(glossed)
+				story_id = database.save_story(glossed)
+				_synthesize_story_audio(settings, database, story_id, glossed)
 			finally:
 				database.close()
 		except Exception:
@@ -98,6 +100,26 @@ class StoryGenerator:
 	def _finish(self, status: GenerationStatus) -> None:
 		with self._lock:
 			self._status = status
+
+
+def _synthesize_story_audio(
+	settings: Settings, database: Database, story_id: int, story: StoryPayload
+) -> None:
+	"""Synthesize and store one audio row per sentence, skipping failures."""
+	for index, sentence in enumerate(story.sentences):
+		try:
+			ogg = audio.synthesize_sentence(sentence.text, settings.target_lang, settings.voice)
+		except Exception:
+			logger.exception(
+				"Sentence audio synthesis failed for story %s sentence %s", story_id, index
+			)
+			continue
+		if ogg is None:
+			logger.error(
+				"Sentence audio synthesis failed for story %s sentence %s", story_id, index
+			)
+			continue
+		database.put_audio(story_id, index, ogg)
 
 
 def _gloss_index(glosses: list[WordGloss]) -> dict[str, WordGloss]:

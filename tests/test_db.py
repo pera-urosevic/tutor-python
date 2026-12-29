@@ -46,7 +46,7 @@ def test_creates_missing_parent_directory(tmp_path: Path) -> None:
 	try:
 		row = database.connection.execute("PRAGMA user_version").fetchone()
 		assert row is not None
-		assert row[0] == 3
+		assert row[0] == 4
 	finally:
 		database.close()
 
@@ -61,7 +61,7 @@ def test_enables_wal_and_busy_timeout(db: Database) -> None:
 def test_sets_user_version(db: Database) -> None:
 	row = db.connection.execute("PRAGMA user_version").fetchone()
 	assert row is not None
-	assert row[0] == 3
+	assert row[0] == 4
 
 
 def test_reopening_keeps_data_and_version(tmp_path: Path) -> None:
@@ -74,7 +74,7 @@ def test_reopening_keeps_data_and_version(tmp_path: Path) -> None:
 		assert second.latest_story() == _story()
 		row = second.connection.execute("PRAGMA user_version").fetchone()
 		assert row is not None
-		assert row[0] == 3
+		assert row[0] == 4
 	finally:
 		second.close()
 
@@ -372,6 +372,7 @@ def test_v1_database_migrates_and_keeps_stories(tmp_path: Path) -> None:
 	legacy.save_story(_story())
 	legacy.connection.execute("DROP INDEX profiles_single_active")
 	legacy.connection.execute("DROP TABLE profiles")
+	legacy.connection.execute("DROP TABLE audio")
 	legacy.connection.execute("PRAGMA user_version = 1")
 	legacy.connection.commit()
 	legacy.close()
@@ -379,7 +380,7 @@ def test_v1_database_migrates_and_keeps_stories(tmp_path: Path) -> None:
 	migrated = Database(path)
 	try:
 		assert migrated.migrated_from == 1
-		assert migrated.connection.execute("PRAGMA user_version").fetchone() == (3,)
+		assert migrated.connection.execute("PRAGMA user_version").fetchone() == (4,)
 		assert migrated.latest_story() == _story()
 		seeded = migrated.seed_profile(_settings())
 		assert seeded is not None
@@ -454,7 +455,7 @@ PRAGMA user_version = 2;
 	migrated = Database(path)
 	try:
 		assert migrated.migrated_from == 2
-		assert migrated.connection.execute("PRAGMA user_version").fetchone() == (3,)
+		assert migrated.connection.execute("PRAGMA user_version").fetchone() == (4,)
 		profiles = migrated.list_profiles()
 		assert len(profiles) == 1
 		assert profiles[0].name == "Default"
@@ -462,6 +463,75 @@ PRAGMA user_version = 2;
 		assert migrated.seed_profile(_settings()) is None
 	finally:
 		migrated.close()
+
+
+def test_v3_database_migrates_audio_table_and_keeps_existing_rows(tmp_path: Path) -> None:
+	path = tmp_path / "tutor.db"
+	current = Database(path)
+	story_id = current.save_story(_story())
+	current.create_profile("Default", _settings(), active=True)
+	current.connection.execute("DROP TABLE audio")
+	current.connection.execute("PRAGMA user_version = 3")
+	current.connection.commit()
+	current.close()
+
+	migrated = Database(path)
+	try:
+		assert migrated.migrated_from == 3
+		assert migrated.connection.execute("PRAGMA user_version").fetchone() == (4,)
+		assert migrated.latest_story() == _story()
+		assert migrated.get_audio(story_id, 0) is None
+		assert migrated.list_profiles()[0].voice == "default"
+	finally:
+		migrated.close()
+
+
+def test_save_story_returns_the_new_story_id(db: Database) -> None:
+	story_id = db.save_story(_story())
+
+	assert story_id > 0
+	assert [summary.id for summary in db.list_stories()] == [story_id]
+
+
+def test_audio_round_trip_and_missing_rows(db: Database) -> None:
+	story_id = db.save_story(_story())
+
+	db.put_audio(story_id, 0, b"ogg-zero")
+	db.put_audio(story_id, 1, b"ogg-one")
+
+	assert db.get_audio(story_id, 0) == b"ogg-zero"
+	assert db.get_audio(story_id, 1) == b"ogg-one"
+	assert db.get_audio(story_id, 2) is None
+	assert db.get_audio(story_id + 1, 0) is None
+
+
+def test_put_audio_replaces_existing_row(db: Database) -> None:
+	story_id = db.save_story(_story())
+	db.put_audio(story_id, 0, b"first")
+	db.put_audio(story_id, 0, b"replacement")
+
+	assert db.get_audio(story_id, 0) == b"replacement"
+
+
+def test_delete_story_deletes_only_that_storys_audio(db: Database) -> None:
+	first_id = db.save_story(_story("primero"))
+	second_id = db.save_story(_story("segundo"))
+	db.put_audio(first_id, 0, b"first-audio")
+	db.put_audio(second_id, 0, b"second-audio")
+
+	assert db.delete_story(first_id) is True
+
+	assert db.get_audio(first_id, 0) is None
+	assert db.get_audio(second_id, 0) == b"second-audio"
+
+
+def test_audio_read_errors_are_logged_not_raised(
+	db: Database, caplog: pytest.LogCaptureFixture
+) -> None:
+	db.connection.close()
+	with caplog.at_level(logging.ERROR, logger="backend.db"):
+		assert db.get_audio(1, 0) is None
+	assert "SQLite error" in caplog.text
 
 
 def test_second_active_profile_raises(db: Database) -> None:
@@ -548,7 +618,7 @@ def test_seed_profile_skips_already_migrated_database(tmp_path: Path) -> None:
 	Database(path).close()
 	database = Database(path)
 	try:
-		assert database.migrated_from == 3
+		assert database.migrated_from == 4
 		assert database.seed_profile(_settings()) is None
 		assert database.list_profiles() == []
 	finally:

@@ -4,7 +4,7 @@
 
 - **Web UI:** **FastAPI** + **React** (Vite + TypeScript) — a JSON API under `/api` and a single-page React frontend built into `backend/web/static/react/`, with mouse and keyboard interaction in the browser. Sync routes run in FastAPI's threadpool so LLM work never blocks the event loop.
 - **LLM orchestration:** **LangChain** with Pydantic structured output. `with_structured_output(...)` on the chat model for plain chains; `create_agent(response_format=...)` if an agent is used. Local-first: the chat model points at a local OpenAI-compatible server via `langchain-openai`, configured with the active profile's `ai_url` and `ai_key`; profiles live in the SQLite database selected by `TUTOR_DB_PATH`.
-- **Storage:** **SQLite** for stories and glosses.
+- **Storage:** **SQLite** for profiles, stories, glosses, and sentence audio.
 
 ---
 
@@ -101,13 +101,22 @@ CREATE TABLE profiles (
 );
 
 CREATE UNIQUE INDEX profiles_single_active ON profiles (is_active) WHERE is_active = 1;
+
+CREATE TABLE audio (
+	story_id INTEGER NOT NULL,
+	sentence_index INTEGER NOT NULL,
+	ogg BLOB NOT NULL,
+	PRIMARY KEY (story_id, sentence_index)
+);
 ```
 
-Migrations are a `PRAGMA user_version` check when the database opens: version 0 creates the stories and glosses tables (version 1), version 2 adds `profiles`, and version 3 adds `profiles.voice` (`TEXT NOT NULL DEFAULT 'default'`) so existing profiles get `"default"`. The database exposes the version it migrated from so startup can import the legacy configuration exactly once.
+Migrations are a `PRAGMA user_version` check when the database opens: version 0 creates the stories and glosses tables (version 1), version 2 adds `profiles`, version 3 adds `profiles.voice` (`TEXT NOT NULL DEFAULT 'default'`) so existing profiles get `"default"`, and version 4 adds the `audio` table. The database exposes the version it migrated from so startup can import the legacy configuration exactly once.
 
-`Database.save_story(story)` stores `StoryPayload.model_dump_json()` with the title, both languages, and a UTC timestamp; `Database.latest_story()` returns the newest row as `StoryPayload | None`, so a generated story can be reloaded on the next launch. `Database.list_stories()` returns id/title/created_at summaries newest first, `Database.get_story(story_id)` loads one saved payload, and `Database.delete_story(story_id)` removes a single row.
+`Database.save_story(story)` stores `StoryPayload.model_dump_json()` with the title, both languages, and a UTC timestamp and returns the new story id; `Database.latest_story()` returns the newest row as `StoryPayload | None`, so a generated story can be reloaded on the next launch. `Database.list_stories()` returns id/title/created_at summaries newest first, `Database.get_story(story_id)` loads one saved payload, and `Database.delete_story(story_id)` removes the story and its audio rows.
 
 `Database.put_gloss(target_lang, native_lang, token, context_hash, gloss)` upserts a `WordGloss` into the `glosses` table (`INSERT OR REPLACE`); `Database.get_gloss(...)` returns the cached `WordGloss | None` for the same key, so a fallback contextual lookup is not repeated for the same word in the same sentence context. The surface is reconstructed from the token and `pronunciation` is not persisted (there is no column for it).
+
+Sentence audio is synthesized once per sentence when a story is generated or uploaded: both `StoryGenerator._generate` and `StoryGenerator._gloss` call `tts --write <file.ogg> <text> <lang> <voice>` (using the active profile's `target_lang` and `voice`) after glossing and before marking the story ready, then store the bytes with `Database.put_audio(story_id, sentence_index, ogg)` keyed by `(story_id, sentence_index)` so audio is never shared across stories. `Database.get_audio(...)` reads a clip; `GET /api/audio?story_id=<id>&sentence=<index>` returns it as `audio/ogg` with `Cache-Control: public, max-age=31536000, immutable`, and returns `404` when the story, sentence index, or audio row is missing. Audio is never synthesized lazily on request: a `tts` failure is logged and that sentence is skipped, and `SelectResponse.audio_url` is set only when an audio row already exists. Language and voice are not stored in the `audio` table.
 
 ### 4. Configuration
 
@@ -129,6 +138,7 @@ Migrations are a `PRAGMA user_version` check when the database opens: version 0 
 
 - LLM failure → the story area shows an error with a retry button and the inspector shows lookup errors; the app keeps running.
 - LLM errors are logged with their traceback. Lookup and translation retry once after a short backoff, except for non-retryable HTTP statuses such as 404.
+- Sentence audio (`tts`) failures are logged and skipped per sentence, so story generation and upload still succeed and the remaining sentences keep their audio.
 - Regenerate and upload answer `409 Conflict` while a generation is already running instead of silently dropping the topic or story.
 - API mutations reject bodies over 64 KiB with `413`, a topic over 500 chars or a translation over 20 000 chars with `422`.
 - Uploads are read in chunks and capped at 32 KiB of text (`413` when larger); wrong extension, invalid UTF-8 and empty files return a distinct upload error instead of a generic one.
@@ -153,14 +163,15 @@ backend/
 ├── __init__.py
 ├── __main__.py      # python -m backend
 ├── config.py        # DB-backed settings and the one-time legacy import
+├── audio.py         # tts sentence synthesis helper
 ├── chains.py        # LangChain story generator & fallback word translator
 ├── schemas.py       # Pydantic models for structured LLM output
 ├── text.py          # Tokenization & normalization helpers
-├── db.py            # SQLite persistence (profiles, stories, glosses)
+├── db.py            # SQLite persistence (profiles, stories, glosses, audio)
 └── web/
     ├── __init__.py
     ├── app.py       # FastAPI app factory + tutor entry point
-    ├── api.py       # JSON API (`/api/story`, `/api/select`, `/api/translation/check`, `/api/story/regenerate`, `/api/story/upload`, `/api/story/delete`, `/api/words/round`, `/api/profiles`)
+    ├── api.py       # JSON API (`/api/story`, `/api/select`, `/api/translation/check`, `/api/story/regenerate`, `/api/story/upload`, `/api/story/delete`, `/api/audio`, `/api/words/round`, `/api/profiles`)
     ├── service.py   # Story lookup and gloss matching for the web routes
     └── static/
         └── react/       # built Vite output (gitignored), served at /
@@ -171,6 +182,7 @@ tests/               # unit and web tests
 ├── conftest.py      # shared fixtures (temporary Database)
 ├── test_package.py
 ├── test_config.py
+├── test_audio.py
 ├── test_schemas.py
 ├── test_text.py
 ├── test_db.py
@@ -181,6 +193,7 @@ tests/               # unit and web tests
     ├── test_api_mutations.py
     ├── test_api_read.py
     ├── test_app.py
+    ├── test_audio.py
     ├── test_gloss_lookup.py
     ├── test_profiles_api.py
     ├── test_profiles_flow.py

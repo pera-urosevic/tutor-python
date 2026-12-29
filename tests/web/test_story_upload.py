@@ -1,4 +1,5 @@
 import io
+import logging
 import time
 from pathlib import Path
 from typing import Any
@@ -7,7 +8,7 @@ import pytest
 from fastapi import UploadFile
 from fastapi.testclient import TestClient
 
-from backend import chains
+from backend import audio, chains
 from backend.config import Settings
 from backend.db import Database
 from backend.schemas import SentencePayload, StoryPayload, WordGloss
@@ -39,6 +40,14 @@ def make_settings(tmp_path: Path) -> Settings:
 
 def fake_gloss(_settings: Settings, _database: Database, _sentence: str, token: str) -> WordGloss:
 	return WordGloss(surface=token, lemma=token.lower(), translation=f"gloss:{token}", pos="noun")
+
+
+@pytest.fixture(autouse=True)
+def _fake_synthesizer(monkeypatch: pytest.MonkeyPatch) -> None:
+	def fake_synthesize(text: str, lang: str, voice: str) -> bytes:
+		return f"ogg:{lang}:{voice}:{text}".encode()
+
+	monkeypatch.setattr(audio, "synthesize_sentence", fake_synthesize)
 
 
 def poll_title(client: TestClient, title: str, timeout: float = 5.0) -> dict[str, Any]:
@@ -313,6 +322,71 @@ def test_upload_over_word_cap_returns_413(tmp_path: Path, monkeypatch: pytest.Mo
 	assert response.status_code == 413
 	assert "limit" in response.json()["detail"]
 	assert gloss_calls == []
+
+
+def test_uploaded_story_stores_audio_for_every_sentence(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	settings = make_settings(tmp_path)
+	calls: list[tuple[str, str, str]] = []
+
+	def fake_synthesize(text: str, lang: str, voice: str) -> bytes:
+		calls.append((text, lang, voice))
+		return f"audio:{text}".encode()
+
+	monkeypatch.setattr(audio, "synthesize_sentence", fake_synthesize)
+	monkeypatch.setattr(chains, "lookup_gloss", fake_gloss)
+	with TestClient(create_app(settings)) as client:
+		client.post(
+			"/api/story/upload",
+			files={"story_file": ("dos.txt", b"Hola mundo. Adios amigo!", "text/plain")},
+		)
+		poll_title(client, "dos")
+
+	database = Database(Path(settings.db_path))
+	try:
+		story_id = database.list_stories()[0].id
+		assert database.get_audio(story_id, 0) == b"audio:Hola mundo."
+		assert database.get_audio(story_id, 1) == b"audio:Adios amigo!"
+	finally:
+		database.close()
+	assert calls == [
+		("Hola mundo.", "es", "default"),
+		("Adios amigo!", "es", "default"),
+	]
+
+
+def test_upload_audio_failure_is_logged_and_skipped_without_failing_the_story(
+	tmp_path: Path,
+	monkeypatch: pytest.MonkeyPatch,
+	caplog: pytest.LogCaptureFixture,
+) -> None:
+	settings = make_settings(tmp_path)
+
+	def flaky_synthesize(text: str, _lang: str, _voice: str) -> bytes | None:
+		if text == "Hola mundo.":
+			return None
+		return b"audio:ok"
+
+	monkeypatch.setattr(audio, "synthesize_sentence", flaky_synthesize)
+	monkeypatch.setattr(chains, "lookup_gloss", fake_gloss)
+	with caplog.at_level(logging.ERROR, logger="backend.web.service"):
+		with TestClient(create_app(settings)) as client:
+			client.post(
+				"/api/story/upload",
+				files={"story_file": ("falta.txt", b"Hola mundo. Adios amigo!", "text/plain")},
+			)
+			payload = poll_title(client, "falta")
+
+	assert payload["state"] == "ready"
+	database = Database(Path(settings.db_path))
+	try:
+		story_id = database.list_stories()[0].id
+		assert database.get_audio(story_id, 0) is None
+		assert database.get_audio(story_id, 1) == b"audio:ok"
+	finally:
+		database.close()
+	assert "Sentence audio synthesis failed" in caplog.text
 
 
 def test_selecting_word_in_uploaded_story_needs_no_lazy_lookup(

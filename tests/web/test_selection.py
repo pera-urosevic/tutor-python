@@ -152,3 +152,23 @@ def test_selecting_split_prefix_word_returns_merged_gloss(prefix_client: TestCli
 
 	assert response.status_code == 200
 	assert response.json()["gloss"]["translation"] == "before attach"
+
+
+def test_select_sets_audio_url_only_when_the_sentence_has_audio(tmp_path: Path) -> None:
+	db_path = tmp_path / "tutor.db"
+	database = Database(db_path)
+	try:
+		story_id = database.save_story(make_story())
+		database.put_audio(story_id, 0, b"OggS-audio")
+	finally:
+		database.close()
+	settings = Settings(db_path=str(db_path))
+
+	with TestClient(create_app(settings)) as client:
+		with_audio = client.post("/api/select", json={"sentence": 0, "token": 1})
+		without_audio = client.post("/api/select", json={"sentence": 1, "token": 0})
+
+	assert with_audio.status_code == 200
+	assert with_audio.json()["audio_url"] == f"/api/audio?story_id={story_id}&sentence=0"
+	assert without_audio.status_code == 200
+	assert without_audio.json()["audio_url"] is None
