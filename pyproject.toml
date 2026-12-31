@@ -1,8 +1,9 @@
 [project]
 name = "Tutor"
-version = "1.0.0"
+version = "2.0.0"
 requires-python = ">=3.15"
 dependencies = [
+	"cryptography",
 	"langchain",
 	"langchain-core",
 	"langchain-openai",
@@ -34,6 +35,8 @@ dev = [
 	"pytest",
 	"pytest-asyncio",
 	"httpx",
+	"ruff",
+	"pyright",
 ]
 
 [tool.pytest.ini_options]

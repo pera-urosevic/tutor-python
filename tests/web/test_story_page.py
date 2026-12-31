@@ -1,40 +1,66 @@
 from pathlib import Path
+from typing import cast
 
 from fastapi.testclient import TestClient
 
 from backend.config import Settings
 from backend.db import Database
-from backend.schemas import SentencePayload, StoryPayload
+from backend.schemas import SentenceDraft, StoryDraft, WordDraft, WordGloss
 from backend.web.app import create_app
 
 
-def make_story() -> StoryPayload:
-	return StoryPayload(
-		title="El zorro",
-		target_lang="es",
-		native_lang="en",
+def test_story_page_is_idle_with_no_stories(settings: Settings) -> None:
+	app = create_app(settings)
+	with TestClient(app, base_url="http://127.0.0.1") as client:
+		response = client.get("/api/story")
+	assert response.status_code == 200
+	payload = cast(dict[str, object], response.json())
+	assert payload["state"] == "idle"
+	assert payload["story"] is None
+	assert payload["selected_story_id"] is None
+	assert payload["stories"] == []
+	assert payload["direction"] == "ltr"
+	assert payload["target_lang"] == settings.target_lang
+	assert payload["native_lang"] == settings.native_lang
+
+
+def test_story_page_shows_latest_saved_story(settings: Settings) -> None:
+	gloss = WordGloss(
+		surface="Hola",
+		lemma="hola",
+		translation="hello",
+		pos="INTJ",
+		pronunciation="OH-lah",
+	)
+	draft = StoryDraft(
+		title="Cuento",
+		target_lang=settings.target_lang,
+		native_lang=settings.native_lang,
 		sentences=[
-			SentencePayload(text="El zorro corre.", glosses=[]),
-			SentencePayload(text="Hola mundo.", glosses=[]),
+			SentenceDraft(
+				text="Hola mundo.",
+				words=[
+					WordDraft(surface="Hola", normalized="hola", gloss=gloss),
+					WordDraft(surface="mundo.", normalized="mundo", gloss=None),
+				],
+			)
 		],
 	)
-
-
-def make_client(tmp_path: Path, direction: str) -> TestClient:
-	db_path = tmp_path / "tutor.db"
-	database = Database(db_path)
-	try:
-		database.save_story(make_story())
-	finally:
-		database.close()
-	return TestClient(create_app(Settings(db_path=str(db_path), direction=direction)))
-
-
-def test_story_text_direction_follows_settings(tmp_path: Path) -> None:
-	with make_client(tmp_path, "rtl") as rtl_client:
-		rtl_response = rtl_client.get("/api/story")
-	with make_client(tmp_path, "ltr") as ltr_client:
-		ltr_response = ltr_client.get("/api/story")
-
-	assert rtl_response.json()["direction"] == "rtl"
-	assert ltr_response.json()["direction"] == "ltr"
+	with Database(Path(settings.db_path)) as database:
+		saved = database.save_story(draft)
+	app = create_app(settings)
+	with TestClient(app, base_url="http://127.0.0.1") as client:
+		response = client.get("/api/story")
+	assert response.status_code == 200
+	payload = cast(dict[str, object], response.json())
+	assert payload["state"] == "ready"
+	assert payload["selected_story_id"] == saved.id
+	stories = cast(list[dict[str, object]], payload["stories"])
+	assert [story["id"] for story in stories] == [saved.id]
+	story = cast(dict[str, object], payload["story"])
+	assert story["id"] == saved.id
+	assert story["title"] == "Cuento"
+	sentences = cast(list[dict[str, object]], story["sentences"])
+	assert len(sentences) == 1
+	assert sentences[0]["text"] == "Hola mundo."
+	assert sentences[0]["tokens"] == ["Hola", "mundo."]

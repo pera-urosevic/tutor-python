@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchWordsRound, type WordsRoundResponse } from "../api";
+import { errorMessage, fetchWordsRound, type WordsRoundResponse } from "../api";
 import { useSequenceGuard } from "../hooks/useSequenceGuard";
 import styles from "./Words.module.css";
 
@@ -27,11 +27,11 @@ export default function Words() {
 				}
 				setRound(data);
 			})
-			.catch(() => {
+			.catch((error: unknown) => {
 				if (isStale(sequence)) {
 					return;
 				}
-				setError(LOAD_ERROR_TEXT);
+				setError(errorMessage(error, LOAD_ERROR_TEXT));
 			});
 	}, [isStale, nextSequence]);
 
@@ -130,14 +130,10 @@ export default function Words() {
 									{round.answer}
 								</span>
 							)}
-							{round.gloss !== null ? (
-								<>
-									<span className={styles["words-answer-translation"]}>{round.gloss.translation}</span>
-									<span className={styles["words-answer-pronunciation"]}>
-										{round.gloss.pronunciation || "(no pronunciation)"}
-									</span>
-								</>
-							) : null}
+							<span className={styles["words-answer-translation"]}>{round.gloss.translation}</span>
+							<span className={styles["words-answer-pronunciation"]}>
+								{round.gloss.pronunciation || "(no pronunciation)"}
+							</span>
 						</p>
 					) : null}
 				</>

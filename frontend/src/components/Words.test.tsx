@@ -127,17 +127,27 @@ describe("Words", () => {
 		expect(nextAnswer).not.toBeDisabled();
 	});
 
-	it("renders the answer as a lookup link only when the gloss is null", async () => {
-		stubRoundFetch(async () => okResponse({ ...roundOne, gloss: null }));
-		render(<Words />);
+	it("renders the answer as plain text when the lookup link is null", async () => {
+		stubRoundFetch(async () => okResponse({ ...roundOne, lookup_link: null }));
+		const { container } = render(<Words />);
 
 		const answer = await screen.findByRole("button", { name: "zorro" });
 		fireEvent.click(answer);
 
-		const link = screen.getByRole("link", { name: "zorro" });
-		expect(link).toHaveAttribute("href", "https://translate.google.com/?text=zorro");
-		expect(screen.queryByText("fox")).not.toBeInTheDocument();
-		expect(screen.queryByText("(no pronunciation)")).not.toBeInTheDocument();
+		expect(screen.queryByRole("link", { name: "zorro" })).not.toBeInTheDocument();
+		expect(container.querySelector(".words-answer")).toHaveTextContent("zorro");
+		expect(screen.getByText("fox")).toBeInTheDocument();
+		expect(screen.getByText("ˈθor.ro")).toBeInTheDocument();
+	});
+
+	it("shows the no-pronunciation fallback for a non-null gloss without pronunciation", async () => {
+		stubRoundFetch(async () => okResponse(roundTwo));
+		render(<Words />);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Hola" }));
+
+		expect(screen.getByText("hello")).toBeInTheDocument();
+		expect(screen.getByText("(no pronunciation)")).toBeInTheDocument();
 	});
 
 	it("shows negative feedback and disables only the wrong option", async () => {
@@ -154,16 +164,20 @@ describe("Words", () => {
 		expect(document.querySelector(".words-blank")).toHaveTextContent("");
 	});
 
-	it("shows an error with Retry and refetches the same round", async () => {
+	it("shows an error with Retry, uses the HTTP detail, and refetches the same round", async () => {
 		const { getCallCount } = stubRoundFetch(async (callIndex) => {
 			if (callIndex === 0) {
-				return { ok: false, status: 500, json: async () => ({}) };
+				return {
+					ok: false,
+					status: 409,
+					json: async () => ({ detail: "Not enough glossed words yet." }),
+				};
 			}
 			return okResponse(roundOne);
 		});
 		render(<Words />);
 
-		expect(await screen.findByText("Could not load a Words round.")).toBeInTheDocument();
+		expect(await screen.findByText("Not enough glossed words yet.")).toBeInTheDocument();
 		expect(screen.getByText("Round 1")).toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 

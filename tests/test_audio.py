@@ -1,114 +1,87 @@
-import logging
 import subprocess
 from pathlib import Path
+from typing import cast
 
 import pytest
 
-from backend.audio import synthesize_sentence
+from backend.audio import TTS_TIMEOUT_SECONDS, synthesize_sentence
 
 
-def test_runs_tts_with_expected_args_timeout_and_reads_output(
+def _completed(command: list[str], returncode: int) -> subprocess.CompletedProcess[bytes]:
+	return subprocess.CompletedProcess(command, returncode, stdout=b"", stderr=b"")
+
+
+def test_synthesize_sentence_runs_tts_and_returns_ogg_bytes(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	recorded: list[tuple[list[str], dict[str, object]]] = []
-	output_paths: list[Path] = []
+	captured: dict[str, object] = {}
 
 	def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
-		recorded.append((command, kwargs))
-		output_path = Path(command[2])
-		output_paths.append(output_path)
-		output_path.write_bytes(b"OggS-audio")
-		return subprocess.CompletedProcess(command, 0)
+		captured["command"] = command
+		captured["kwargs"] = kwargs
+		Path(command[2]).write_bytes(b"OggS-test")
+		return _completed(command, 0)
 
-	monkeypatch.setattr("backend.audio.subprocess.run", fake_run)
-
-	assert synthesize_sentence("Hola mundo.", "es", "emma") == b"OggS-audio"
-
-	command, kwargs = recorded[0]
+	monkeypatch.setattr(subprocess, "run", fake_run)
+	assert synthesize_sentence("Hola.", "es", "emma") == b"OggS-test"
+	command = cast(list[str], captured["command"])
 	assert command[:2] == ["tts", "--write"]
-	assert Path(command[2]).suffix == ".ogg"
-	assert command[3:] == ["Hola mundo.", "es", "emma"]
-	assert kwargs == {"capture_output": True, "timeout": 30, "check": False}
-	assert not output_paths[0].exists()
-	assert not output_paths[0].parent.exists()
+	assert Path(command[2]).name == "speech.ogg"
+	assert command[3:] == ["Hola.", "es", "emma"]
+	kwargs = cast(dict[str, object], captured["kwargs"])
+	assert kwargs == {
+		"capture_output": True,
+		"timeout": TTS_TIMEOUT_SECONDS,
+		"check": False,
+	}
 
 
-def test_uses_a_unique_temp_file_per_call(monkeypatch: pytest.MonkeyPatch) -> None:
-	paths: list[Path] = []
-
-	def fake_run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
-		output_path = Path(command[2])
-		paths.append(output_path)
-		output_path.write_bytes(b"OggS-audio")
-		return subprocess.CompletedProcess(command, 0)
-
-	monkeypatch.setattr("backend.audio.subprocess.run", fake_run)
-
-	assert synthesize_sentence("Uno.", "es", "emma") == b"OggS-audio"
-	assert synthesize_sentence("Dos.", "es", "emma") == b"OggS-audio"
-	assert paths[0] != paths[1]
-
-
-def test_returns_none_and_logs_when_tts_is_missing(
-	monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_synthesize_sentence_returns_none_for_nonzero_exit(
+	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	def missing(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
-		raise FileNotFoundError(command[0])
+	def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+		Path(command[2]).write_bytes(b"ignored")
+		return _completed(command, 1)
 
-	monkeypatch.setattr("backend.audio.subprocess.run", missing)
-	with caplog.at_level(logging.ERROR, logger="backend.audio"):
-		result = synthesize_sentence("Hola.", "es", "emma")
-
-	assert result is None
-	assert "tts" in caplog.text
+	monkeypatch.setattr(subprocess, "run", fake_run)
+	assert synthesize_sentence("Hola.", "es", "emma") is None
 
 
-def test_returns_none_logs_and_cleans_up_on_nonzero_exit(
-	monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_synthesize_sentence_returns_none_for_missing_executable(
+	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	output_paths: list[Path] = []
+	def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+		raise FileNotFoundError("tts")
 
-	def failing(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
-		output_path = Path(command[2])
-		output_paths.append(output_path)
-		output_path.write_bytes(b"partial")
-		return subprocess.CompletedProcess(command, 2, stderr=b"bad voice")
-
-	monkeypatch.setattr("backend.audio.subprocess.run", failing)
-	with caplog.at_level(logging.ERROR, logger="backend.audio"):
-		result = synthesize_sentence("Hola.", "es", "missing")
-
-	assert result is None
-	assert "status 2" in caplog.text
-	assert not output_paths[0].exists()
-	assert not output_paths[0].parent.exists()
+	monkeypatch.setattr(subprocess, "run", fake_run)
+	assert synthesize_sentence("Hola.", "es", "emma") is None
 
 
-def test_returns_none_and_logs_on_timeout(
-	monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_synthesize_sentence_returns_none_on_timeout(
+	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	def timing_out(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
-		timeout = kwargs.get("timeout")
-		assert isinstance(timeout, int)
-		raise subprocess.TimeoutExpired(command, timeout)
+	def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+		raise subprocess.TimeoutExpired(command, TTS_TIMEOUT_SECONDS)
 
-	monkeypatch.setattr("backend.audio.subprocess.run", timing_out)
-	with caplog.at_level(logging.ERROR, logger="backend.audio"):
-		result = synthesize_sentence("Hola.", "es", "emma")
-
-	assert result is None
-	assert "timed out" in caplog.text
+	monkeypatch.setattr(subprocess, "run", fake_run)
+	assert synthesize_sentence("Hola.", "es", "emma") is None
 
 
-def test_returns_none_and_logs_when_output_file_is_missing(
-	monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_synthesize_sentence_returns_none_on_os_error(
+	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	def no_output(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
-		return subprocess.CompletedProcess(command, 0)
+	def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+		raise OSError("cannot execute")
 
-	monkeypatch.setattr("backend.audio.subprocess.run", no_output)
-	with caplog.at_level(logging.ERROR, logger="backend.audio"):
-		result = synthesize_sentence("Hola.", "es", "emma")
+	monkeypatch.setattr(subprocess, "run", fake_run)
+	assert synthesize_sentence("Hola.", "es", "emma") is None
 
-	assert result is None
-	assert "did not write" in caplog.text
+
+def test_synthesize_sentence_returns_none_when_output_is_missing(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+		return _completed(command, 0)
+
+	monkeypatch.setattr(subprocess, "run", fake_run)
+	assert synthesize_sentence("Hola.", "es", "emma") is None

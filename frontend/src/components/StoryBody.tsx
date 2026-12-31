@@ -6,6 +6,7 @@ import styles from "./StoryBody.module.css";
 
 interface StoryBodyProps {
 	storyState: StoryStateResponse;
+	uploadError: string | null;
 	buttonsDisabled: boolean;
 	onRetry: () => void;
 	selected: WordSelection | null;
@@ -16,6 +17,7 @@ interface StoryBodyProps {
 
 export default function StoryBody({
 	storyState,
+	uploadError,
 	buttonsDisabled,
 	onRetry,
 	selected,
@@ -23,36 +25,41 @@ export default function StoryBody({
 	inspectorResult,
 	isLookingUp,
 }: StoryBodyProps) {
-	if (storyState.upload_error !== null && storyState.story === null) {
-		return (
-			<div className="story-upload-error" role="alert">
-				<p className="upload-error-text">{storyState.upload_error}</p>
-			</div>
-		);
-	}
+	const uploadErrorAlert =
+		uploadError !== null ? (
+			<p className="upload-error" role="alert">
+				{uploadError}
+			</p>
+		) : null;
 
 	switch (storyState.state) {
 		case "generating":
 			return (
-				<div className="generating">
-					<p className="generating-text">Generating story...</p>
-				</div>
+				<>
+					{uploadErrorAlert}
+					<div className="generating">
+						<p className="generating-text">Generating story...</p>
+					</div>
+				</>
 			);
 		case "error":
 			return (
-				<div className="story-error" role="alert">
-					<p className="story-error-text">Could not generate a story.</p>
-					<button
-						type="button"
-						className={styles["story-retry"]}
-						disabled={buttonsDisabled}
-						onClick={() => {
-							void onRetry();
-						}}
-					>
-						Try again
-					</button>
-				</div>
+				<>
+					{uploadErrorAlert}
+					<div className="story-error" role="alert">
+						<p className="story-error-text">Could not generate a story.</p>
+						<button
+							type="button"
+							className={styles["story-retry"]}
+							disabled={buttonsDisabled}
+							onClick={() => {
+								void onRetry();
+							}}
+						>
+							Try again
+						</button>
+					</div>
+				</>
 			);
 		case "idle":
 		case "ready":
@@ -61,16 +68,19 @@ export default function StoryBody({
 
 	const story = storyState.story;
 	if (story === null) {
-		return <p>No story to show yet. Upload a story or create a new one.</p>;
+		return (
+			<>
+				{uploadErrorAlert}
+				<p>
+					No story to show yet. Press <strong>New story</strong> or upload a story.
+				</p>
+			</>
+		);
 	}
 
 	return (
 		<>
-			{storyState.upload_error !== null ? (
-				<p className="upload-error" role="alert">
-					{storyState.upload_error}
-				</p>
-			) : null}
+			{uploadErrorAlert}
 			<h1 className={styles["story-title"]} dir={storyState.direction}>
 				{story.title}
 			</h1>

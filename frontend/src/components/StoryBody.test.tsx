@@ -17,7 +17,6 @@ const readyState: StoryStateResponse = {
 		native_lang: "en",
 		sentences: [{ index: 0, text: "Bonjour monde.", tokens: ["Bonjour", "monde", "."] }],
 	},
-	upload_error: null,
 };
 
 function storyState(overrides: Partial<StoryStateResponse> = {}): StoryStateResponse {
@@ -26,7 +25,6 @@ function storyState(overrides: Partial<StoryStateResponse> = {}): StoryStateResp
 
 function gloss(overrides: Partial<SelectResponse> = {}): SelectResponse {
 	return {
-		idle_text: "Select a word",
 		gloss: {
 			surface: "monde",
 			lemma: "monde",
@@ -34,7 +32,6 @@ function gloss(overrides: Partial<SelectResponse> = {}): SelectResponse {
 			pos: "noun",
 			pronunciation: null,
 		},
-		error: null,
 		word_text: "monde",
 		sentence_text: "Bonjour monde.",
 		lookup_link: null,
@@ -54,6 +51,7 @@ function renderStoryBody(
 	const result = render(
 		<StoryBody
 			storyState={storyState(overrides)}
+			uploadError={null}
 			buttonsDisabled={false}
 			onRetry={onRetry}
 			selected={null}
@@ -71,16 +69,19 @@ describe("StoryBody", () => {
 		cleanup();
 	});
 
-	it("renders the upload error when there is no story", () => {
-		const { container } = renderStoryBody({
-			story: null,
-			upload_error: "Unsupported file.",
-		});
+	it("renders the local upload error when there is no story", () => {
+		const { container } = renderStoryBody(
+			{ state: "idle", story: null },
+			{ uploadError: "Unsupported file." },
+		);
 
-		const alert = container.querySelector(".story-upload-error");
+		const alert = container.querySelector(".upload-error");
 		expect(alert).toHaveAttribute("role", "alert");
-		expect(container.querySelector(".upload-error-text")).toHaveTextContent("Unsupported file.");
+		expect(alert).toHaveTextContent("Unsupported file.");
 		expect(container.querySelector(".generating")).not.toBeInTheDocument();
+		expect(container).toHaveTextContent(
+			"No story to show yet. Press New story or upload a story.",
+		);
 	});
 
 	it("renders the generating branch", () => {
@@ -125,29 +126,28 @@ describe("StoryBody", () => {
 		expect(onSelect).toHaveBeenCalledWith(0, 1);
 	});
 
-	it("shows the upload error inside the story branch when a story is present", () => {
-		const { container } = renderStoryBody({ upload_error: "Could not upload." });
+	it("shows the local upload error above the story branch when a story is present", () => {
+		const { container } = renderStoryBody({}, { uploadError: "Could not upload." });
 
 		expect(container.querySelector(".upload-error")).toHaveTextContent("Could not upload.");
-		expect(container.querySelector(".story-upload-error")).not.toBeInTheDocument();
 		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
 	});
 
 	it("renders a friendly empty state instead of the raw machine state", () => {
 		const { container } = renderStoryBody({ state: "ready", story: null });
 
-		expect(
-			screen.getByText("No story to show yet. Upload a story or create a new one."),
-		).toBeInTheDocument();
+		expect(container).toHaveTextContent(
+			"No story to show yet. Press New story or upload a story.",
+		);
 		expect(container).not.toHaveTextContent("ready");
 	});
 
 	it("renders the same empty state for an idle generator", () => {
 		const { container } = renderStoryBody({ state: "idle", story: null });
 
-		expect(
-			screen.getByText("No story to show yet. Upload a story or create a new one."),
-		).toBeInTheDocument();
+		expect(container).toHaveTextContent(
+			"No story to show yet. Press New story or upload a story.",
+		);
 		expect(container.querySelector(".generating")).not.toBeInTheDocument();
 		expect(container).not.toHaveTextContent("idle");
 	});

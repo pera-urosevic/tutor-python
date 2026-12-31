@@ -20,7 +20,6 @@ export const readyState: StoryStateResponse = {
 			{ index: 1, text: "Au revoir.", tokens: ["Au", "revoir", "."] },
 		],
 	},
-	upload_error: null,
 };
 
 export const secondState: StoryStateResponse = {
@@ -84,7 +83,6 @@ export function okResponse(payload: unknown): FetchResponse {
 
 export function selectResponse(overrides: Partial<SelectResponse> = {}): SelectResponse {
 	return {
-		idle_text: "Select a word",
 		gloss: {
 			surface: "monde",
 			lemma: "monde",
@@ -92,7 +90,6 @@ export function selectResponse(overrides: Partial<SelectResponse> = {}): SelectR
 			pos: "noun",
 			pronunciation: null,
 		},
-		error: null,
 		word_text: "monde",
 		sentence_text: "Bonjour monde.",
 		lookup_link: "https://example.test/lookup/monde",
@@ -105,7 +102,6 @@ export function selectResponse(overrides: Partial<SelectResponse> = {}): SelectR
 
 export const feedbackResponse: TranslationCheckResponse = {
 	feedback: { verdict: "Good translation.", corrections: [] },
-	error: null,
 };
 
 export const correctionResponse: TranslationCheckResponse = {
@@ -124,5 +120,4 @@ export const correctionResponse: TranslationCheckResponse = {
 			},
 		],
 	},
-	error: null,
 };

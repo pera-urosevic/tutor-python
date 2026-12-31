@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { checkTranslation, type TranslationFeedbackResponse } from "../api";
+import { checkTranslation, errorMessage, type TranslationFeedbackResponse } from "../api";
 import { useSequenceGuard } from "../hooks/useSequenceGuard";
 import styles from "./TranslationPractice.module.css";
 
@@ -37,13 +37,12 @@ export default function TranslationPractice({ storyId, disabled }: TranslationPr
 					return;
 				}
 				setFeedback(result.feedback);
-				setError(result.error);
 			})
-			.catch(() => {
+			.catch((error: unknown) => {
 				if (isStale(sequence)) {
 					return;
 				}
-				setError("Could not check this translation.");
+				setError(errorMessage(error, "Could not check this translation."));
 			})
 			.finally(() => {
 				// A newer check (or a story change) owns isChecking now. Only the

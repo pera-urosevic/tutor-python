@@ -30,9 +30,7 @@ function selectError(
 ): SelectResponse {
 	const sentenceData = sentences.find((item) => item.index === sentence);
 	return {
-		idle_text: "Select a word",
 		gloss: null,
-		error: "Could not look up this word.",
 		word_text: sentenceData?.tokens[token] ?? "",
 		sentence_text: sentenceData?.text ?? "",
 		lookup_link: null,

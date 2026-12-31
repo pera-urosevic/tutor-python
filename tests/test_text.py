@@ -54,6 +54,28 @@ def test_split_sentences_keeps_abbreviations_joined() -> None:
 	]
 
 
+def test_split_sentences_splits_on_question_and_exclamation_marks() -> None:
+	assert split_sentences("¿Cómo estás?  ¡Muy bien!  Gracias.") == [
+		"¿Cómo estás?",
+		"¡Muy bien!",
+		"Gracias.",
+	]
+
+
+def test_split_sentences_handles_blank_text() -> None:
+	assert split_sentences("") == []
+	assert split_sentences(" \n\t ") == []
+
+
+def test_split_sentences_keeps_text_without_terminal_punctuation_whole() -> None:
+	assert split_sentences("una frase sin puntuación") == ["una frase sin puntuación"]
+
+
+def test_normalize_returns_empty_for_punctuation_only_tokens() -> None:
+	assert normalize("...") == ""
+	assert normalize("¡!") == ""
+
+
 def test_resolve_gloss_matches_tokens_with_unicode_punctuation() -> None:
 	sentence = SentencePayload(
 		text="¿Hola, cómo estás? “Bien”, dijo.",

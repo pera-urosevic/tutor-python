@@ -8,7 +8,6 @@ const NEXT_AUDIO_URL = "/api/audio?story_id=1&sentence=1";
 
 function selectResponse(overrides: Partial<SelectResponse> = {}): SelectResponse {
 	return {
-		idle_text: "Select a word",
 		gloss: {
 			surface: "monde",
 			lemma: "monde",
@@ -16,7 +15,6 @@ function selectResponse(overrides: Partial<SelectResponse> = {}): SelectResponse
 			pos: "noun",
 			pronunciation: null,
 		},
-		error: null,
 		word_text: "monde",
 		sentence_text: "Bonjour monde.",
 		lookup_link: "https://example.test/lookup/monde",
@@ -46,15 +44,8 @@ describe("Inspector", () => {
 		expect(container.querySelector(".inspector-idle")).toHaveTextContent("Select a word");
 	});
 
-	it("renders the idle text when there is neither an error nor a gloss", () => {
-		const { container } = render(<Inspector result={selectResponse({ gloss: null, idle_text: "Pick a word" })} loading={false} />);
-
-		expect(container.querySelector(".inspector-idle")).toHaveTextContent("Pick a word");
-		expect(container.querySelector(".inspector-error")).not.toBeInTheDocument();
-	});
-
-	it("renders an error result with an alert, word link, and sentence link", () => {
-		const { container } = render(<Inspector result={selectResponse({ gloss: null, error: "Could not look up this word." })} loading={false} />);
+	it("renders a null-gloss result with the lookup error, word link, and sentence link", () => {
+		const { container } = render(<Inspector result={selectResponse({ gloss: null })} loading={false} />);
 
 		expect(container.querySelector(".inspector-error")).toHaveAttribute("role", "alert");
 		expect(screen.getByText("Could not look up this word.")).toBeInTheDocument();
@@ -108,12 +99,12 @@ describe("Inspector", () => {
 		expect(screen.queryByRole("button", { name: "Listen sentence" })).not.toBeInTheDocument();
 		expect(audio).not.toHaveAttribute("src");
 
-		rerender(<Inspector result={selectResponse({ gloss: null, error: "Could not look up this word.", audio_url: AUDIO_URL })} loading={false} />);
+		rerender(<Inspector result={selectResponse({ gloss: null, audio_url: AUDIO_URL })} loading={false} />);
 
 		expect(screen.queryByRole("button", { name: "Listen sentence" })).not.toBeInTheDocument();
 		expect(audio).not.toHaveAttribute("src");
 
-		rerender(<Inspector result={selectResponse({ gloss: null, error: null, audio_url: AUDIO_URL })} loading={false} />);
+		rerender(<Inspector result={selectResponse({ gloss: null, audio_url: AUDIO_URL })} loading={false} />);
 
 		expect(screen.queryByRole("button", { name: "Listen sentence" })).not.toBeInTheDocument();
 		expect(audio).not.toHaveAttribute("src");

@@ -5,9 +5,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.types import ASGIApp
 
-from backend.config import Settings, SettingsStore, load_config
+from backend.config import Settings, SettingsStore, bootstrap_db_path
 from backend.web.api import create_api_router
 from backend.web.service import StoryGenerator
 
@@ -19,14 +18,24 @@ ALLOWED_HOSTS = ("127.0.0.1", "localhost")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-	resolved_settings = settings if settings is not None else load_config()
-	settings_store = SettingsStore(resolved_settings)
-	generator = StoryGenerator(resolved_settings, settings_store)
+	if settings is None:
+		db_path = bootstrap_db_path()
+		defaults: Settings | None = None
+	else:
+		db_path = settings.db_path
+		defaults = settings
+	settings_store = SettingsStore.open(db_path, defaults=defaults)
+	generator = StoryGenerator(settings_store)
 	application = FastAPI(title=APP_TITLE)
 	application.state.settings_store = settings_store
-	application.state.settings = resolved_settings
-	application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-	application.include_router(create_api_router(resolved_settings, generator))
+	application.state.generator = generator
+	application.add_middleware(
+		TrustedHostMiddleware,
+		allowed_hosts=list(ALLOWED_HOSTS),
+	)
+	if STATIC_DIR.is_dir():
+		application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+	application.include_router(create_api_router())
 
 	@application.get("/")
 	def index() -> FileResponse:
@@ -37,12 +46,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 	return application
 
 
-def create_server_app(settings: Settings) -> ASGIApp:
-	"""Wrap the app with the Host allowlist used by the real server."""
-	application: ASGIApp = create_app(settings)
-	return TrustedHostMiddleware(application, allowed_hosts=list(ALLOWED_HOSTS))
-
-
 def main() -> None:
-	settings = load_config()
-	uvicorn.run(create_server_app(settings), host="127.0.0.1", port=33733)
+	settings = Settings(db_path=bootstrap_db_path())
+	uvicorn.run(create_app(settings), host="127.0.0.1", port=33733)

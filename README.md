@@ -1,4 +1,4 @@
-# Tutor
+# Tutor V2
 
 ![README-logo.png](README-logo.png)
 
@@ -48,6 +48,7 @@ A web-based language tutor built with [FastAPI](https://fastapi.tiangolo.com/) a
 - [uv](https://docs.astral.sh/uv/)
 - Node 20.19+ or 22.12+ and [pnpm](https://pnpm.io/) (only to build the React frontend)
 - An OpenAI-compatible chat model endpoint for story generation, glossing, and translation feedback
+- The local `tts` CLI for sentence audio (if missing or failing, audio is skipped without failing the story)
 
 ## Setup
 
@@ -86,41 +87,39 @@ The database location is the only environment setting:
 
 | Environment variable | Default                         | Description                                                                                                                       |
 | -------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `TUTOR_DB_PATH`      | `~/.local/share/tutor/tutor.db` | SQLite database file for profiles, stories, and cached glosses. `~` is expanded and the parent directory is created when missing. |
-
-On the first start after upgrading from the file-based configuration, `~/.config/tutor/config.toml` and the legacy `TUTOR_*` environment variables (plus `AI_API_URL` and `AI_API_KEY`) are imported once into a `Default` profile. After that import they are no longer read: the legacy file is left in place (ignored, not deleted) and can be removed once the imported profile looks right.
+| `TUTOR_DB_PATH`      | `~/.local/share/tutor/tutor2.db` | SQLite database file for profiles, stories, sentence audio, and cached glosses. `~` is expanded and the parent directory is created when missing. |
 
 Notes:
 
 - `direction` and `level` are validated when a profile is saved: an invalid value returns `422` instead of being silently ignored.
-- `llm_timeout` is the per-request timeout in seconds for chat model calls; the retry budget for glossing and translation checking is twice that. It must be a positive number.
+- `llm_timeout` is the per-request timeout in seconds for chat model calls; the total retry deadline for those calls (story generation, glossing, and translation checking) is twice that. It must be a positive number.
 - `lookup_url` is the URL template for the inspector links: `{word}` is replaced with the URL-encoded selected word or full sentence, any other braces stay literal, and `""` hides the links.
 - `voice` defaults to `"default"` and is passed to the `tts` command for sentence audio. It is trimmed and must not be blank; an empty value returns `422` when a profile is saved.
 - Story generation, glossing, and translation checking call an OpenAI-compatible endpoint (`chat_model` names the server-side model; the provider is always `openai`). Endpoints that need AI configuration return `400` with a clear message while the active profile has no `ai_url` or `ai_key`.
-- The API key is stored in the local SQLite database and is never returned by the API (profiles only report whether a key is set), so keep the database file readable by you alone and never share or commit it.
+- The API key is encrypted at rest in the local SQLite database and is never returned by the API (profiles only report whether a key is set). Encryption uses a Fernet key in a sibling file named after the database (`<db_stem>.key`, mode `0600`, so `~/.local/share/tutor/tutor2.key` by default); keep both the database and the key file private and never share or commit them.
 
-| Setting       | Default                                     | Description                                                                                                                                                                     |
-| ------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `target_lang` | `es`                                        | Language code of the stories you are learning (e.g. `es`, `de`). Sent to the model as its full language name.                                                                   |
-| `native_lang` | `en`                                        | Your native language code; word glosses, translation feedback, and corrections are produced in this language.                                                                   |
-| `direction`   | `ltr`                                       | Text direction applied to the story title and reader. Must be `ltr` or `rtl`; any other value is rejected.                                                                      |
-| `level`       | `intermediate`                              | Story difficulty. Must be one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent`; any other value is rejected.                                                   |
+| Setting       | Default                                                                | Description                                                                                                                                                                     |
+| ------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `target_lang` | `es`                                                                   | Language code of the stories you are learning (e.g. `es`, `de`). Sent to the model as its full language name.                                                                   |
+| `native_lang` | `en`                                                                   | Your native language code; word glosses, translation feedback, and corrections are produced in this language.                                                                   |
+| `direction`   | `ltr`                                                                  | Text direction applied to the story title and reader. Must be `ltr` or `rtl`; any other value is rejected.                                                                      |
+| `level`       | `intermediate`                                                         | Story difficulty. Must be one of `beginner`, `intermediate`, `advanced`, `proficient`, `fluent`; any other value is rejected.                                                   |
 | `lookup_url`  | `https://translate.google.com/?sl=auto&tl=en&op=translate&text={word}` | Inspector lookup links. The `{word}` placeholder is replaced with the URL-encoded selected word or full sentence; any other braces stay literal. Set to `""` to hide the links. |
-| `chat_model`  | `gemma4`                                    | Server-side model id used for story generation, glossing, and translation checking.                                                                                             |
-| `voice`       | `default`                                   | Voice name passed to `tts` for sentence audio. Trimmed; must not be blank (an empty value is rejected with `422`).                                                            |
-| `ai_url`      | empty                                       | Base URL of the OpenAI-compatible chat model endpoint.                                                                                                                          |
-| `ai_key`      | empty                                       | API key sent to the chat model endpoint. Stored in the database and never returned by the API.                                                                                  |
-| `llm_timeout` | `300`                                       | Per-request timeout in seconds for chat model calls. Must be a positive number; the retry deadline for glossing and translation checking is twice this value.                   |
+| `chat_model`  | `gemma4`                                                               | Server-side model id used for story generation, glossing, and translation checking.                                                                                             |
+| `voice`       | `default`                                                              | Voice name passed to `tts` for sentence audio. Trimmed; must not be blank (an empty value is rejected with `422`).                                                              |
+| `ai_url`      | empty                                                                  | Base URL of the OpenAI-compatible chat model endpoint.                                                                                                                          |
+| `ai_key`      | empty                                                                  | API key sent to the chat model endpoint. Encrypted at rest in the database with a sibling key file and never returned by the API.                                               |
+| `llm_timeout` | `300`                                                                  | Per-request timeout in seconds for chat model calls. Must be a positive number; the total retry deadline for chat model calls is twice this value.                              |
 
 ## Sentence audio
 
-When a story is generated or uploaded, each sentence is synthesized once with `tts --write <file.ogg> <text> <lang> <voice>` using the active profile's `target_lang` and `voice`. The resulting `.ogg` bytes are stored in the SQLite `audio` table keyed by `(story_id, sentence_index)`, so audio is not shared across stories. A failed `tts` call is logged and that sentence is skipped without failing the story.
+When a story is generated or uploaded, each sentence is synthesized once with `tts --write <file.ogg> <text> <lang> <voice>` using the active profile's `target_lang` and `voice`. The resulting `.ogg` bytes are stored in the SQLite `audio` table keyed by the sentence id, so audio is not shared across stories. A failed `tts` call is logged and that sentence is skipped without failing the story.
 
-`GET /api/audio?story_id=<id>&sentence=<index>` serves an existing clip as `audio/ogg` with `Cache-Control: public, max-age=31536000, immutable`. It returns `404` when the story, sentence index, or audio row is missing, and it never synthesizes audio on demand: if a clip was not generated when the story was created, it stays unavailable. Deleting a story also deletes its audio rows.
+`GET /api/audio/<sentence_id>` serves an existing clip as `audio/ogg` with `Cache-Control: public, max-age=31536000, immutable`. It returns `404` when the audio row is missing, and it never synthesizes audio on demand: if a clip was not generated when the story was created, it stays unavailable. Deleting a story also deletes its audio rows via cascade.
 
 ## Development
 
-Run the tests (build the frontend first, as in Setup, or the React shell tests fail):
+Run the tests (build the frontend first, as in Setup, so the React shell test exercises the built assets; without a build it checks that `/` returns the intended `404`):
 
 ```bash
 uv run pytest
@@ -158,3 +157,13 @@ Every feature ships tests: `pytest` for the backend, with mocked model calls so 
 The app stays local-first: the only outbound traffic is the call to the OpenAI-compatible chat model endpoint you point it at, and stories and glosses are persisted in SQLite under your home directory.
 
 I use it personally on a daily basis as a language learning tool with plans to evolve it organically as my own learning needs grow.
+
+## Future
+
+The items below are just possibilities, not a committed roadmap; nothing here is scheduled or planned yet.
+
+- **Vocabulary export** — download saved words and glosses as CSV or Anki-compatible files.
+- **Words improvements** — prioritize due and learning vocabulary, and track right/wrong counts and streaks.
+- **Re-voice audio** — regenerate a story's stored audio after changing the `voice` setting.
+- **Translation history** — keep past translations and feedback per story with rating.
+- **Multi-user support** — support multiple users with per-user settings and authentication.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchStory, regenerateStory, type StoryStateResponse } from "../api";
+import { fetchStory, type StoryStateResponse } from "../api";
 import { useSequenceGuard } from "./useSequenceGuard";
 
 const POLL_INTERVAL_MS = 2000;
@@ -43,17 +43,7 @@ export function useStoryState({
 			}
 		};
 		fetchStory()
-			.then(async (data) => {
-				if (data.state === "idle" && data.story === null) {
-					// Nothing is running and no story is stored: start one through the
-					// explicit POST path. A 409 means another client already did.
-					try {
-						apply(await regenerateStory());
-						return;
-					} catch {
-						data = await fetchStory();
-					}
-				}
+			.then((data) => {
 				apply(data);
 			})
 			.catch(() => {
@@ -98,8 +88,6 @@ export function useStoryState({
 			if (!isStale(sequence)) {
 				applyStoryState(data);
 			}
-		} catch {
-			// Keep the current state so the action can be tried again.
 		} finally {
 			setPendingCount((count) => count - 1);
 		}

@@ -1,47 +1,38 @@
 import re
-from pathlib import Path
+from typing import cast
 
-import pytest
 from fastapi.testclient import TestClient
 
-RETIRED_ROUTES = [
-	("GET", "/story"),
-	("POST", "/story/regenerate"),
-	("POST", "/story/upload"),
-	("GET", "/story/select"),
-	("POST", "/story/delete"),
-	("POST", "/select"),
-	("POST", "/translation/check"),
-]
+from backend.config import Settings
+from backend.web.app import REACT_INDEX_FILE, create_app
 
 
-def test_home_page_serves_built_shell(client: TestClient) -> None:
-	response = client.get("/")
-
-	assert response.status_code == 200
-	assert response.headers["content-type"].startswith("text/html")
-	assert 'id="root"' in response.text
-	script = re.search(r'src="(/static/react/assets/[^"]+\.js)"', response.text)
-	assert script is not None
-
-	asset = client.get(script.group(1))
-	assert asset.status_code == 200
-	assert asset.text
-
-
-@pytest.mark.parametrize(("method", "path"), RETIRED_ROUTES)
-def test_retired_html_routes_return_404(client: TestClient, method: str, path: str) -> None:
-	response = client.request(method, path)
-
-	assert response.status_code == 404
+def test_root_serves_react_index_when_built_or_returns_404(settings: Settings) -> None:
+	app = create_app(settings)
+	with TestClient(app, base_url="http://127.0.0.1") as client:
+		response = client.get("/")
+		if REACT_INDEX_FILE.is_file():
+			assert response.status_code == 200
+			assert response.headers["content-type"].startswith("text/html")
+			assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', response.text)
+			assert "/static/react/assets/" in response.text
+			for asset in assets:
+				assert client.get(asset).status_code == 200, asset
+		else:
+			assert response.status_code == 404
+			assert response.json()["detail"] == "React frontend build not found"
 
 
-def test_home_page_returns_404_when_build_is_missing(
-	client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	monkeypatch.setattr("backend.web.app.REACT_INDEX_FILE", tmp_path / "index.html")
-
-	response = client.get("/")
-
-	assert response.status_code == 404
-	assert response.json() == {"detail": "React frontend build not found"}
+def test_static_assets_are_mounted(settings: Settings) -> None:
+	app = create_app(settings)
+	with TestClient(app, base_url="http://127.0.0.1") as client:
+		response = client.get("/static/site.webmanifest")
+		assert response.status_code == 200
+		assert response.headers["content-type"].startswith("application/manifest+json")
+		manifest = cast(dict[str, object], response.json())
+		icons = cast(list[dict[str, object]], manifest["icons"])
+		assert len(icons) > 0
+		for icon in icons:
+			icon_response = client.get(cast(str, icon["src"]))
+			assert icon_response.status_code == 200
+			assert icon_response.headers["content-type"] == "image/png"

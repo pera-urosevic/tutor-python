@@ -1,7 +1,14 @@
 import pytest
 from pydantic import ValidationError
 
-from backend.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.schemas import (
+	ProfileRequest,
+	RegenerateRequest,
+	SentencePayload,
+	StoryPayload,
+	TranslationCheckRequest,
+	WordGloss,
+)
 
 
 def _gloss(**overrides: object) -> WordGloss:
@@ -61,3 +68,35 @@ def test_story_payload_round_trips_json() -> None:
 		sentences=[SentencePayload(text="Hola.", glosses=[_gloss()])],
 	)
 	assert StoryPayload.model_validate_json(story.model_dump_json()) == story
+
+
+def test_sentence_payload_requires_glosses() -> None:
+	with pytest.raises(ValidationError):
+		SentencePayload.model_validate({"text": "Hola."})
+
+
+def test_profile_request_trims_name_and_rejects_blank() -> None:
+	request = ProfileRequest(name="  Study  ")
+	assert request.name == "Study"
+	assert request.target_lang == "es"
+	assert request.ai_key == ""
+	with pytest.raises(ValidationError):
+		ProfileRequest(name="   ")
+
+
+def test_profile_request_inherits_settings_validation() -> None:
+	with pytest.raises(ValidationError):
+		ProfileRequest.model_validate({"name": "Study", "direction": "sideways"})
+	with pytest.raises(ValidationError):
+		ProfileRequest(name="Study", llm_timeout=0)
+	with pytest.raises(ValidationError):
+		ProfileRequest(name="Study", voice="  ")
+
+
+def test_request_length_limits() -> None:
+	assert len(RegenerateRequest(topic="x" * 500).topic or "") == 500
+	with pytest.raises(ValidationError):
+		RegenerateRequest(topic="x" * 501)
+	assert len(TranslationCheckRequest(translation="x" * 20_000).translation) == 20_000
+	with pytest.raises(ValidationError):
+		TranslationCheckRequest(translation="x" * 20_001)

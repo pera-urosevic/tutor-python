@@ -1,19 +1,17 @@
-import logging
 import random
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Self, cast
 
-from backend.config import Settings
-from backend.schemas import StoryPayload, WordGloss
+from backend.config import Direction, Level, Settings
+from backend.crypto import KeyCipher
+from backend.schemas import StoryDraft, WordGloss
 from backend.text import normalize
 
-logger = logging.getLogger(__name__)
-
 BUSY_TIMEOUT_MS = 5000
-
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 1
 
 _SCHEMA = """
 CREATE TABLE stories (
@@ -21,8 +19,31 @@ CREATE TABLE stories (
 	title TEXT NOT NULL,
 	target_lang TEXT NOT NULL,
 	native_lang TEXT NOT NULL,
-	payload_json TEXT NOT NULL,
 	created_at TEXT NOT NULL
+);
+
+CREATE INDEX stories_language_pair
+	ON stories (target_lang, native_lang, id DESC);
+
+CREATE TABLE sentences (
+	id INTEGER PRIMARY KEY,
+	story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+	position INTEGER NOT NULL,
+	text TEXT NOT NULL,
+	UNIQUE (story_id, position)
+);
+
+CREATE TABLE words (
+	id INTEGER PRIMARY KEY,
+	sentence_id INTEGER NOT NULL REFERENCES sentences(id) ON DELETE CASCADE,
+	position INTEGER NOT NULL,
+	surface TEXT NOT NULL,
+	normalized TEXT NOT NULL,
+	lemma TEXT,
+	translation TEXT,
+	pos TEXT,
+	pronunciation TEXT,
+	UNIQUE (sentence_id, position)
 );
 
 CREATE TABLE glosses (
@@ -33,11 +54,10 @@ CREATE TABLE glosses (
 	lemma TEXT NOT NULL,
 	translation TEXT NOT NULL,
 	pos TEXT NOT NULL,
+	pronunciation TEXT,
 	PRIMARY KEY (target_lang, native_lang, token, context_hash)
 );
-"""
 
-_PROFILES_SCHEMA = """
 CREATE TABLE profiles (
 	id INTEGER PRIMARY KEY,
 	name TEXT NOT NULL UNIQUE,
@@ -50,18 +70,16 @@ CREATE TABLE profiles (
 	chat_model TEXT NOT NULL,
 	ai_url TEXT NOT NULL,
 	ai_key TEXT NOT NULL,
-	llm_timeout REAL NOT NULL
+	llm_timeout REAL NOT NULL,
+	voice TEXT NOT NULL
 );
 
-CREATE UNIQUE INDEX profiles_single_active ON profiles (is_active) WHERE is_active = 1;
-"""
+CREATE UNIQUE INDEX profiles_single_active ON profiles (is_active)
+	WHERE is_active = 1;
 
-_AUDIO_SCHEMA = """
 CREATE TABLE audio (
-	story_id INTEGER NOT NULL,
-	sentence_index INTEGER NOT NULL,
-	ogg BLOB NOT NULL,
-	PRIMARY KEY (story_id, sentence_index)
+	sentence_id INTEGER PRIMARY KEY REFERENCES sentences(id) ON DELETE CASCADE,
+	ogg BLOB NOT NULL
 );
 """
 
@@ -80,14 +98,18 @@ class Profile:
 	is_active: bool
 	target_lang: str
 	native_lang: str
-	direction: str
-	level: str
+	direction: Direction
+	level: Level
 	lookup_url: str
 	chat_model: str
 	ai_url: str
 	ai_key: str = field(repr=False)
 	llm_timeout: float
 	voice: str
+
+	@property
+	def has_key(self) -> bool:
+		return bool(self.ai_key)
 
 	def to_settings(self, db_path: str) -> Settings:
 		return Settings(
@@ -105,8 +127,48 @@ class Profile:
 		)
 
 
+@dataclass(frozen=True)
+class StorySummary:
+	id: int
+	title: str
+	created_at: str
+
+
+@dataclass(frozen=True)
+class WordRow:
+	id: int
+	position: int
+	surface: str
+	normalized: str
+	gloss: WordGloss | None
+
+
+@dataclass(frozen=True)
+class SentenceRow:
+	id: int
+	position: int
+	text: str
+	words: list[WordRow]
+
+
+@dataclass(frozen=True)
+class StoryRecord:
+	id: int
+	title: str
+	target_lang: str
+	native_lang: str
+	created_at: str
+	sentences: list[SentenceRow]
+
+
+@dataclass(frozen=True)
+class SavedStory:
+	id: int
+	sentence_ids: list[int]
+
+
 def _settings_values(settings: Settings) -> tuple[object, ...]:
-	"""Return the Settings fields stored per profile, in table order."""
+	"""Return Settings fields stored per profile, in table order (excluding ai_key)."""
 	return (
 		settings.target_lang,
 		settings.native_lang,
@@ -115,234 +177,295 @@ def _settings_values(settings: Settings) -> tuple[object, ...]:
 		settings.lookup_url,
 		settings.chat_model,
 		settings.ai_url,
-		settings.ai_key,
 		settings.llm_timeout,
 		settings.voice,
 	)
 
 
-def _profile_from_row(row: ProfileRow) -> Profile:
-	return Profile(
-		id=row[0],
-		name=row[1],
-		is_active=bool(row[2]),
-		target_lang=row[3],
-		native_lang=row[4],
-		direction=row[5],
-		level=row[6],
-		lookup_url=row[7],
-		chat_model=row[8],
-		ai_url=row[9],
-		ai_key=row[10],
-		llm_timeout=row[11],
-		voice=row[12],
-	)
-
-
-@dataclass(frozen=True)
-class StorySummary:
-	id: int
-	title: str
-	created_at: str
-
-
-def _language_filter(
-	target_lang: str | None, native_lang: str | None
-) -> tuple[str, tuple[str, ...]]:
-	"""Build a WHERE clause matching the given language pair."""
-	conditions: list[str] = []
-	params: list[str] = []
-	if target_lang is not None:
-		conditions.append("target_lang = ?")
-		params.append(target_lang)
-	if native_lang is not None:
-		conditions.append("native_lang = ?")
-		params.append(native_lang)
-	clause = f" WHERE {' AND '.join(conditions)}" if conditions else ""
-	return clause, tuple(params)
-
-
 class Database:
+	"""One context-managed SQLite connection; commits on success, rolls back on error."""
+
 	def __init__(self, path: Path) -> None:
 		self.path = path
-		path.parent.mkdir(parents=True, exist_ok=True)
-		self.connection = sqlite3.connect(path)
+		self._connection: sqlite3.Connection | None = None
+		self._cipher: KeyCipher | None = None
+
+	def __enter__(self) -> Self:
+		self.path.parent.mkdir(parents=True, exist_ok=True)
+		connection = sqlite3.connect(self.path)
 		try:
-			self.connection.execute("PRAGMA journal_mode = WAL")
-			self.connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
-			row: tuple[int] | None = self.connection.execute("PRAGMA user_version").fetchone()
-			version = row[0] if row is not None else 0
-			self.migrated_from = version
-			if version < 1:
-				self.connection.executescript(_SCHEMA)
-				version = 1
-			if version < 2:
-				self.connection.executescript(_PROFILES_SCHEMA)
-				version = 2
-			if version < 3:
-				self.connection.execute(
-					"ALTER TABLE profiles ADD COLUMN voice TEXT NOT NULL DEFAULT 'default'"
-				)
-				version = 3
-			if version < 4:
-				self.connection.executescript(_AUDIO_SCHEMA)
-				version = 4
-			if version != self.migrated_from:
-				self.connection.execute(f"PRAGMA user_version = {version}")
-				self.connection.commit()
-		except sqlite3.Error:
-			logger.exception("SQLite error while initializing %s", path)
-			self.connection.close()
+			connection.execute("PRAGMA journal_mode = WAL")
+			connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+			connection.execute("PRAGMA foreign_keys = ON")
+			self._connection = connection
+			self._cipher = KeyCipher.for_database(self.path)
+			self._migrate(connection)
+		except Exception:
+			self._connection = None
+			self._cipher = None
+			connection.close()
 			raise
+		return self
 
-	def close(self) -> None:
+	def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+		connection = self._connection
+		self._connection = None
+		self._cipher = None
+		if connection is None:
+			return
 		try:
-			self.connection.close()
-		except sqlite3.Error:
-			logger.exception("SQLite error while closing %s", self.path)
+			if exc_type is None:
+				connection.commit()
+			else:
+				connection.rollback()
+		finally:
+			connection.close()
 
-	def save_story(self, story: StoryPayload) -> int:
-		cursor = self.connection.execute(
-			"INSERT INTO stories (title, target_lang, native_lang, payload_json, created_at)"
-			" VALUES (?, ?, ?, ?, ?)",
+	@property
+	def connection(self) -> sqlite3.Connection:
+		if self._connection is None:
+			raise RuntimeError("Database must be used as a context manager")
+		return self._connection
+
+	@property
+	def cipher(self) -> KeyCipher:
+		if self._cipher is None:
+			raise RuntimeError("Database must be used as a context manager")
+		return self._cipher
+
+	def _migrate(self, connection: sqlite3.Connection) -> None:
+		row: tuple[int] | None = connection.execute("PRAGMA user_version").fetchone()
+		version = row[0] if row is not None else 0
+		if version > SCHEMA_VERSION:
+			raise RuntimeError(f"Unsupported database schema version {version}")
+		if version < 1:
+			connection.executescript(_SCHEMA)
+			connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+	def _profile_from_row(self, row: ProfileRow) -> Profile:
+		return Profile(
+			id=row[0],
+			name=row[1],
+			is_active=bool(row[2]),
+			target_lang=row[3],
+			native_lang=row[4],
+			direction=cast(Direction, row[5]),
+			level=cast(Level, row[6]),
+			lookup_url=row[7],
+			chat_model=row[8],
+			ai_url=row[9],
+			ai_key=self.cipher.decrypt(row[10]),
+			llm_timeout=row[11],
+			voice=row[12],
+		)
+
+	# Stories
+
+	def save_story(self, draft: StoryDraft) -> SavedStory:
+		connection = self.connection
+		cursor = connection.execute(
+			"INSERT INTO stories (title, target_lang, native_lang, created_at) VALUES (?, ?, ?, ?)",
 			(
-				story.title,
-				story.target_lang,
-				story.native_lang,
-				story.model_dump_json(),
+				draft.title,
+				draft.target_lang,
+				draft.native_lang,
 				datetime.now(UTC).isoformat(),
 			),
 		)
-		self.connection.commit()
 		story_id = cursor.lastrowid
 		if story_id is None:
 			raise sqlite3.DatabaseError("story insert did not return an id")
-		return story_id
+		sentence_ids: list[int] = []
+		for sentence_position, sentence in enumerate(draft.sentences):
+			sentence_cursor = connection.execute(
+				"INSERT INTO sentences (story_id, position, text) VALUES (?, ?, ?)",
+				(story_id, sentence_position, sentence.text),
+			)
+			sentence_id = sentence_cursor.lastrowid
+			if sentence_id is None:
+				raise sqlite3.DatabaseError("sentence insert did not return an id")
+			sentence_ids.append(sentence_id)
+			for word_position, word in enumerate(sentence.words):
+				gloss = word.gloss
+				connection.execute(
+					"INSERT INTO words (sentence_id, position, surface, normalized,"
+					" lemma, translation, pos, pronunciation)"
+					" VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+					(
+						sentence_id,
+						word_position,
+						word.surface,
+						word.normalized,
+						gloss.lemma if gloss is not None else None,
+						gloss.translation if gloss is not None else None,
+						gloss.pos if gloss is not None else None,
+						gloss.pronunciation if gloss is not None else None,
+					),
+				)
+		return SavedStory(id=story_id, sentence_ids=sentence_ids)
 
-	def latest_story(
-		self, target_lang: str | None = None, native_lang: str | None = None
-	) -> StoryPayload | None:
-		clause, params = _language_filter(target_lang, native_lang)
-		try:
-			row: tuple[str] | None = self.connection.execute(
-				f"SELECT payload_json FROM stories{clause} ORDER BY id DESC LIMIT 1", params
-			).fetchone()
-			if row is None:
-				return None
-			return StoryPayload.model_validate_json(row[0])
-		except sqlite3.Error:
-			logger.exception("SQLite error while loading the latest story")
-			return None
-		except ValueError:
-			logger.exception("Corrupt story payload in the database")
-			return None
-
-	def list_stories(
-		self, target_lang: str | None = None, native_lang: str | None = None
-	) -> list[StorySummary]:
-		clause, params = _language_filter(target_lang, native_lang)
-		try:
-			rows: list[tuple[int, str, str]] = self.connection.execute(
-				f"SELECT id, title, created_at FROM stories{clause} ORDER BY id DESC", params
-			).fetchall()
-		except sqlite3.Error:
-			logger.exception("SQLite error while listing stories")
-			return []
+	def list_stories(self, target_lang: str, native_lang: str) -> list[StorySummary]:
+		rows: list[tuple[int, str, str]] = self.connection.execute(
+			"SELECT id, title, created_at FROM stories"
+			" WHERE target_lang = ? AND native_lang = ? ORDER BY id DESC",
+			(target_lang, native_lang),
+		).fetchall()
 		return [StorySummary(id=row[0], title=row[1], created_at=row[2]) for row in rows]
 
-	def get_story(self, story_id: int) -> StoryPayload | None:
-		try:
-			row: tuple[str] | None = self.connection.execute(
-				"SELECT payload_json FROM stories WHERE id = ?", (story_id,)
-			).fetchone()
-			if row is None:
-				return None
-			return StoryPayload.model_validate_json(row[0])
-		except sqlite3.Error:
-			logger.exception("SQLite error while loading story %s", story_id)
+	def latest_story(self, target_lang: str, native_lang: str) -> StoryRecord | None:
+		row: tuple[int] | None = self.connection.execute(
+			"SELECT id FROM stories WHERE target_lang = ? AND native_lang = ? ORDER BY id DESC LIMIT 1",
+			(target_lang, native_lang),
+		).fetchone()
+		if row is None:
 			return None
-		except ValueError:
-			logger.exception("Corrupt story payload for story %s", story_id)
+		return self.get_story(row[0], target_lang=target_lang, native_lang=native_lang)
+
+	def get_story(
+		self,
+		story_id: int,
+		*,
+		target_lang: str | None = None,
+		native_lang: str | None = None,
+	) -> StoryRecord | None:
+		conditions = ["id = ?"]
+		params: list[object] = [story_id]
+		if target_lang is not None:
+			conditions.append("target_lang = ?")
+			params.append(target_lang)
+		if native_lang is not None:
+			conditions.append("native_lang = ?")
+			params.append(native_lang)
+		row: tuple[int, str, str, str, str] | None = self.connection.execute(
+			"SELECT id, title, target_lang, native_lang, created_at FROM stories"
+			f" WHERE {' AND '.join(conditions)}",
+			params,
+		).fetchone()
+		if row is None:
 			return None
+		sentences: list[SentenceRow] = []
+		sentence_rows: list[tuple[int, int, str]] = self.connection.execute(
+			"SELECT id, position, text FROM sentences WHERE story_id = ? ORDER BY position",
+			(story_id,),
+		).fetchall()
+		for sentence_id, position, text in sentence_rows:
+			words: list[WordRow] = []
+			word_rows: list[
+				tuple[int, int, str, str, str | None, str | None, str | None, str | None]
+			] = self.connection.execute(
+				"SELECT id, position, surface, normalized, lemma, translation, pos, pronunciation"
+				" FROM words WHERE sentence_id = ? ORDER BY position",
+				(sentence_id,),
+			).fetchall()
+			for (
+				word_id,
+				word_position,
+				surface,
+				normalized,
+				lemma,
+				translation,
+				pos,
+				pronunciation,
+			) in word_rows:
+				gloss = None
+				if translation is not None or lemma is not None or pos is not None:
+					gloss = WordGloss(
+						surface=surface,
+						lemma=lemma or "",
+						translation=translation or "",
+						pos=pos or "",
+						pronunciation=pronunciation,
+					)
+				words.append(
+					WordRow(
+						id=word_id,
+						position=word_position,
+						surface=surface,
+						normalized=normalized,
+						gloss=gloss,
+					)
+				)
+			sentences.append(
+				SentenceRow(
+					id=sentence_id,
+					position=position,
+					text=text,
+					words=words,
+				)
+			)
+		return StoryRecord(
+			id=row[0],
+			title=row[1],
+			target_lang=row[2],
+			native_lang=row[3],
+			created_at=row[4],
+			sentences=sentences,
+		)
 
 	def delete_story(self, story_id: int) -> bool:
-		try:
-			with self.connection:
-				self.connection.execute("DELETE FROM audio WHERE story_id = ?", (story_id,))
-				cursor = self.connection.execute("DELETE FROM stories WHERE id = ?", (story_id,))
-			return cursor.rowcount > 0
-		except sqlite3.Error:
-			logger.exception("SQLite error while deleting story %s", story_id)
-			return False
+		cursor = self.connection.execute("DELETE FROM stories WHERE id = ?", (story_id,))
+		return cursor.rowcount > 0
 
-	def put_audio(self, story_id: int, sentence_index: int, ogg: bytes) -> None:
+	# Audio
+
+	def put_audio(self, sentence_id: int, ogg: bytes) -> None:
 		self.connection.execute(
-			"INSERT OR REPLACE INTO audio (story_id, sentence_index, ogg) VALUES (?, ?, ?)",
-			(story_id, sentence_index, ogg),
+			"INSERT OR REPLACE INTO audio (sentence_id, ogg) VALUES (?, ?)",
+			(sentence_id, ogg),
 		)
-		self.connection.commit()
 
-	def get_audio(self, story_id: int, sentence_index: int) -> bytes | None:
-		try:
-			row: tuple[bytes] | None = self.connection.execute(
-				"SELECT ogg FROM audio WHERE story_id = ? AND sentence_index = ?",
-				(story_id, sentence_index),
-			).fetchone()
-		except sqlite3.Error:
-			logger.exception(
-				"SQLite error while loading audio for story %s sentence %s",
-				story_id,
-				sentence_index,
-			)
-			return None
+	def get_audio(self, sentence_id: int) -> bytes | None:
+		row: tuple[bytes] | None = self.connection.execute(
+			"SELECT ogg FROM audio WHERE sentence_id = ?",
+			(sentence_id,),
+		).fetchone()
 		if row is None:
 			return None
 		return row[0]
 
+	def has_audio(self, sentence_id: int) -> bool:
+		row = self.connection.execute(
+			"SELECT 1 FROM audio WHERE sentence_id = ?",
+			(sentence_id,),
+		).fetchone()
+		return row is not None
+
+	# Profiles
+
 	def list_profiles(self) -> list[Profile]:
-		try:
-			rows: list[ProfileRow] = self.connection.execute(
-				f"SELECT {_PROFILE_COLUMNS} FROM profiles ORDER BY id"
-			).fetchall()
-		except sqlite3.Error:
-			logger.exception("SQLite error while listing profiles")
-			return []
-		return [_profile_from_row(row) for row in rows]
+		rows: list[ProfileRow] = self.connection.execute(
+			f"SELECT {_PROFILE_COLUMNS} FROM profiles ORDER BY id"
+		).fetchall()
+		return [self._profile_from_row(row) for row in rows]
 
 	def get_profile(self, profile_id: int) -> Profile | None:
-		try:
-			row: ProfileRow | None = self.connection.execute(
-				f"SELECT {_PROFILE_COLUMNS} FROM profiles WHERE id = ?", (profile_id,)
-			).fetchone()
-		except sqlite3.Error:
-			logger.exception("SQLite error while loading profile %s", profile_id)
-			return None
+		row: ProfileRow | None = self.connection.execute(
+			f"SELECT {_PROFILE_COLUMNS} FROM profiles WHERE id = ?",
+			(profile_id,),
+		).fetchone()
 		if row is None:
 			return None
-		return _profile_from_row(row)
+		return self._profile_from_row(row)
 
 	def active_profile(self) -> Profile | None:
-		try:
-			row: ProfileRow | None = self.connection.execute(
-				f"SELECT {_PROFILE_COLUMNS} FROM profiles WHERE is_active = 1"
-			).fetchone()
-		except sqlite3.Error:
-			logger.exception("SQLite error while loading the active profile")
-			return None
+		row: ProfileRow | None = self.connection.execute(
+			f"SELECT {_PROFILE_COLUMNS} FROM profiles WHERE is_active = 1"
+		).fetchone()
 		if row is None:
 			return None
-		return _profile_from_row(row)
+		return self._profile_from_row(row)
 
 	def create_profile(self, name: str, settings: Settings, *, active: bool = False) -> Profile:
-		with self.connection:
-			if active:
-				self.connection.execute("UPDATE profiles SET is_active = 0 WHERE is_active = 1")
-			cursor = self.connection.execute(
-				"INSERT INTO profiles (name, is_active, target_lang, native_lang, direction,"
-				" level, lookup_url, chat_model, ai_url, ai_key, llm_timeout, voice)"
-				" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-				(name, int(active), *_settings_values(settings)),
-			)
+		connection = self.connection
+		if active:
+			connection.execute("UPDATE profiles SET is_active = 0 WHERE is_active = 1")
+		encrypted_key = self.cipher.encrypt(settings.ai_key)
+		cursor = connection.execute(
+			"INSERT INTO profiles (name, is_active, target_lang, native_lang, direction,"
+			" level, lookup_url, chat_model, ai_url, ai_key, llm_timeout, voice)"
+			" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			(name, int(active), *_insert_profile_values(settings, encrypted_key)),
+		)
 		profile_id = cursor.lastrowid
 		if profile_id is None:
 			raise sqlite3.DatabaseError("profile insert did not return an id")
@@ -352,60 +475,73 @@ class Database:
 		return profile
 
 	def update_profile(self, profile_id: int, name: str, settings: Settings) -> Profile | None:
-		with self.connection:
-			cursor = self.connection.execute(
-				"UPDATE profiles SET name = ?, target_lang = ?, native_lang = ?, direction = ?,"
-				" level = ?, lookup_url = ?, chat_model = ?, ai_url = ?, ai_key = ?,"
-				" llm_timeout = ?, voice = ? WHERE id = ?",
-				(name, *_settings_values(settings), profile_id),
-			)
+		existing = self.get_profile(profile_id)
+		if existing is None:
+			return None
+		key = settings.ai_key or existing.ai_key
+		encrypted_key = self.cipher.encrypt(key)
+		cursor = self.connection.execute(
+			"UPDATE profiles SET name = ?, target_lang = ?, native_lang = ?, direction = ?,"
+			" level = ?, lookup_url = ?, chat_model = ?, ai_url = ?, ai_key = ?,"
+			" llm_timeout = ?, voice = ? WHERE id = ?",
+			(
+				name,
+				settings.target_lang,
+				settings.native_lang,
+				settings.direction,
+				settings.level,
+				settings.lookup_url,
+				settings.chat_model,
+				settings.ai_url,
+				encrypted_key,
+				settings.llm_timeout,
+				settings.voice,
+				profile_id,
+			),
+		)
 		if cursor.rowcount == 0:
 			return None
 		return self.get_profile(profile_id)
 
 	def delete_profile(self, profile_id: int) -> bool:
-		try:
-			cursor = self.connection.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
-			self.connection.commit()
-			return cursor.rowcount > 0
-		except sqlite3.Error:
-			logger.exception("SQLite error while deleting profile %s", profile_id)
-			return False
+		cursor = self.connection.execute(
+			"DELETE FROM profiles WHERE id = ?",
+			(profile_id,),
+		)
+		return cursor.rowcount > 0
 
 	def activate_profile(self, profile_id: int) -> Profile | None:
-		try:
-			with self.connection:
-				row: tuple[int] | None = self.connection.execute(
-					"SELECT id FROM profiles WHERE id = ?", (profile_id,)
-				).fetchone()
-				if row is None:
-					return None
-				self.connection.execute(
-					"UPDATE profiles SET is_active = 0 WHERE is_active = 1 AND id != ?",
-					(profile_id,),
-				)
-				self.connection.execute(
-					"UPDATE profiles SET is_active = 1 WHERE id = ?", (profile_id,)
-				)
-		except sqlite3.Error:
-			logger.exception("SQLite error while activating profile %s", profile_id)
+		connection = self.connection
+		row: tuple[int] | None = connection.execute(
+			"SELECT id FROM profiles WHERE id = ?",
+			(profile_id,),
+		).fetchone()
+		if row is None:
 			return None
+		connection.execute(
+			"UPDATE profiles SET is_active = 0 WHERE is_active = 1 AND id != ?",
+			(profile_id,),
+		)
+		connection.execute(
+			"UPDATE profiles SET is_active = 1 WHERE id = ?",
+			(profile_id,),
+		)
 		return self.get_profile(profile_id)
 
-	def seed_profile(self, settings: Settings) -> Profile | None:
-		"""Import the legacy configuration as Default once, after the first migration."""
-		if self.migrated_from >= SCHEMA_VERSION or self.list_profiles():
-			return None
-		return self.create_profile("Default", settings, active=True)
-
-	def ensure_default_profile(self, defaults: Settings) -> Profile:
-		profile = self.active_profile()
-		if profile is not None:
-			return profile
+	def ensure_active_profile(self, defaults: Settings) -> Profile:
+		active = self.active_profile()
+		if active is not None:
+			return active
 		profiles = self.list_profiles()
-		if profiles:
-			return profiles[0]
+		for profile in profiles:
+			if profile.name == "Default":
+				activated = self.activate_profile(profile.id)
+				if activated is None:
+					raise sqlite3.DatabaseError("failed to activate Default profile")
+				return activated
 		return self.create_profile("Default", defaults, active=True)
+
+	# Gloss cache
 
 	def put_gloss(
 		self,
@@ -417,8 +553,9 @@ class Database:
 	) -> None:
 		self.connection.execute(
 			"INSERT OR REPLACE INTO glosses"
-			" (target_lang, native_lang, token, context_hash, lemma, translation, pos)"
-			" VALUES (?, ?, ?, ?, ?, ?, ?)",
+			" (target_lang, native_lang, token, context_hash, lemma, translation, pos,"
+			" pronunciation)"
+			" VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			(
 				target_lang,
 				native_lang,
@@ -427,9 +564,9 @@ class Database:
 				gloss.lemma,
 				gloss.translation,
 				gloss.pos,
+				gloss.pronunciation,
 			),
 		)
-		self.connection.commit()
 
 	def get_gloss(
 		self,
@@ -438,21 +575,20 @@ class Database:
 		token: str,
 		context_hash: str,
 	) -> WordGloss | None:
-		try:
-			row: tuple[str, str, str] | None = self.connection.execute(
-				"SELECT lemma, translation, pos FROM glosses"
-				" WHERE target_lang = ? AND native_lang = ? AND token = ? AND context_hash = ?",
-				(target_lang, native_lang, token, context_hash),
-			).fetchone()
-			if row is None:
-				return None
-			return WordGloss(surface=token, lemma=row[0], translation=row[1], pos=row[2])
-		except sqlite3.Error:
-			logger.exception("SQLite error while loading gloss %r", token)
+		row: tuple[str, str, str, str | None] | None = self.connection.execute(
+			"SELECT lemma, translation, pos, pronunciation FROM glosses"
+			" WHERE target_lang = ? AND native_lang = ? AND token = ? AND context_hash = ?",
+			(target_lang, native_lang, token, context_hash),
+		).fetchone()
+		if row is None:
 			return None
-		except ValueError:
-			logger.exception("Corrupt gloss payload for %r", token)
-			return None
+		return WordGloss(
+			surface=token,
+			lemma=row[0],
+			translation=row[1],
+			pos=row[2],
+			pronunciation=row[3],
+		)
 
 	def random_gloss_tokens(
 		self,
@@ -463,14 +599,10 @@ class Database:
 	) -> list[str]:
 		if limit <= 0:
 			return []
-		try:
-			rows: list[tuple[str]] = self.connection.execute(
-				"SELECT DISTINCT token FROM glosses WHERE target_lang = ? AND native_lang = ?",
-				(target_lang, native_lang),
-			).fetchall()
-		except sqlite3.Error:
-			logger.exception("SQLite error while loading random gloss tokens")
-			return []
+		rows: list[tuple[str]] = self.connection.execute(
+			"SELECT DISTINCT token FROM glosses WHERE target_lang = ? AND native_lang = ?",
+			(target_lang, native_lang),
+		).fetchall()
 		candidates: dict[str, str] = {}
 		for (token,) in rows:
 			normalized = normalize(token)
@@ -480,3 +612,21 @@ class Database:
 		if len(candidates) <= limit:
 			return list(candidates.values())
 		return random.sample(list(candidates.values()), limit)
+
+
+def _insert_profile_values(settings: Settings, encrypted_key: str) -> tuple[object, ...]:
+	target_lang, native_lang, direction, level, lookup_url, chat_model, ai_url, timeout, voice = (
+		_settings_values(settings)
+	)
+	return (
+		target_lang,
+		native_lang,
+		direction,
+		level,
+		lookup_url,
+		chat_model,
+		ai_url,
+		encrypted_key,
+		timeout,
+		voice,
+	)

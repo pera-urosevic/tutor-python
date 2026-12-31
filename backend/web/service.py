@@ -1,42 +1,48 @@
 import logging
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import BinaryIO, Literal
 
 from backend import audio, chains
 from backend.config import Settings, SettingsStore
-from backend.db import Database
-from backend.schemas import SentencePayload, StoryPayload, TranslationFeedback, WordGloss
+from backend.db import Database, StoryRecord
+from backend.schemas import (
+	SentenceDraft,
+	SentencePayload,
+	StoryDraft,
+	StoryPayload,
+	TranslationFeedback,
+	WordDraft,
+	WordGloss,
+)
 from backend.text import normalize, split_sentences, tokenize
 
 logger = logging.getLogger(__name__)
 
-IDLE_TEXT = "Select a word"
-LOOKUP_ERROR_TEXT = "Could not look up this word."
-UPLOAD_ERROR_TEXT = "Could not read that file."
-TRANSLATION_EMPTY_TEXT = "Type a translation first."
-TRANSLATION_ERROR_TEXT = "Could not check this translation."
-GENERATION_RUNNING_TEXT = "A story generation is already running."
 DEFAULT_UPLOAD_TITLE = "Uploaded story"
 MAX_NEW_WORDS = 100
+MAX_UPLOAD_SIZE_BYTES = 32 * 1024
+UPLOAD_READ_CHUNK_BYTES = 1024
 
 GenerationStatus = Literal["idle", "running", "ready", "error"]
 
 
+class UploadError(Exception):
+	def __init__(self, status_code: int, detail: str) -> None:
+		super().__init__(detail)
+		self.status_code = status_code
+		self.detail = detail
+
+
 class StoryGenerator:
-	def __init__(self, settings: Settings, settings_store: SettingsStore | None = None) -> None:
-		self.settings = settings
+	"""Single background story generation/glossing job with in-memory status."""
+
+	def __init__(self, settings_store: SettingsStore) -> None:
 		self._settings_store = settings_store
 		self._lock = threading.Lock()
 		self._status: GenerationStatus = "idle"
 		self._thread: threading.Thread | None = None
-		self._topic: str | None = None
-
-	def _current_settings(self) -> Settings:
-		"""Read the active profile settings once at the start of a run."""
-		if self._settings_store is None:
-			return self.settings
-		return self._settings_store.settings
 
 	@property
 	def status(self) -> GenerationStatus:
@@ -44,82 +50,78 @@ class StoryGenerator:
 			return self._status
 
 	def start(self, topic: str | None = None) -> bool:
-		"""Start generating a story; return False when a generation is already running."""
-		with self._lock:
-			if self._status == "running":
-				return False
-			self._topic = topic
-			self._status = "running"
-			self._thread = threading.Thread(target=self._generate, daemon=True)
-			self._thread.start()
-			return True
-
-	def _generate(self) -> None:
-		settings = self._current_settings()
-		try:
-			story = chains.generate_story(settings, self._topic)
-			glossed = gloss_story(settings, story)
-			database = Database(Path(settings.db_path))
-			try:
-				story_id = database.save_story(glossed)
-				_synthesize_story_audio(settings, database, story_id, glossed)
-			finally:
-				database.close()
-		except Exception:
-			logger.exception("Story generation failed")
-			self._finish("error")
-		else:
-			self._finish("ready")
+		"""Start generating a story; return False when a job is already running."""
+		settings = self._settings_store.settings
+		return self._start_job(settings, lambda captured: self._generate(captured, topic))
 
 	def start_glossing(self, story: StoryPayload) -> bool:
-		"""Start glossing a story; return False when a generation is already running."""
+		"""Start glossing an uploaded story; return False when a job is already running."""
+		settings = self._settings_store.settings
+		return self._start_job(
+			settings,
+			lambda captured: self._gloss_and_save(captured, story),
+		)
+
+	def _start_job(
+		self,
+		settings: Settings,
+		target: Callable[[Settings], None],
+	) -> bool:
 		with self._lock:
 			if self._status == "running":
 				return False
 			self._status = "running"
-			self._thread = threading.Thread(target=self._gloss, args=(story,), daemon=True)
+
+			def runner() -> None:
+				try:
+					target(settings)
+				except Exception:
+					logger.exception("Story job failed")
+					self._finish("error")
+				else:
+					self._finish("ready")
+
+			self._thread = threading.Thread(target=runner, daemon=True)
 			self._thread.start()
 			return True
-
-	def _gloss(self, story: StoryPayload) -> None:
-		settings = self._current_settings()
-		try:
-			glossed = gloss_story(settings, story)
-			database = Database(Path(settings.db_path))
-			try:
-				story_id = database.save_story(glossed)
-				_synthesize_story_audio(settings, database, story_id, glossed)
-			finally:
-				database.close()
-		except Exception:
-			logger.exception("Story glossing failed")
-			self._finish("error")
-		else:
-			self._finish("ready")
 
 	def _finish(self, status: GenerationStatus) -> None:
 		with self._lock:
 			self._status = status
 
+	def _generate(self, settings: Settings, topic: str | None) -> None:
+		story = chains.generate_story(settings, topic)
+		story = story.model_copy(
+			update={
+				"target_lang": settings.target_lang,
+				"native_lang": settings.native_lang,
+			}
+		)
+		self._gloss_and_save(settings, story)
 
-def _synthesize_story_audio(
-	settings: Settings, database: Database, story_id: int, story: StoryPayload
-) -> None:
-	"""Synthesize and store one audio row per sentence, skipping failures."""
-	for index, sentence in enumerate(story.sentences):
-		try:
-			ogg = audio.synthesize_sentence(sentence.text, settings.target_lang, settings.voice)
-		except Exception:
-			logger.exception(
-				"Sentence audio synthesis failed for story %s sentence %s", story_id, index
-			)
-			continue
-		if ogg is None:
-			logger.error(
-				"Sentence audio synthesis failed for story %s sentence %s", story_id, index
-			)
-			continue
-		database.put_audio(story_id, index, ogg)
+	def _gloss_and_save(self, settings: Settings, story: StoryPayload) -> None:
+		draft = gloss_story(settings, story)
+		with Database(Path(settings.db_path)) as database:
+			saved = database.save_story(draft)
+		for sentence, sentence_id in zip(draft.sentences, saved.sentence_ids, strict=True):
+			try:
+				ogg = audio.synthesize_sentence(sentence.text, settings.target_lang, settings.voice)
+			except Exception:
+				logger.exception(
+					"Sentence audio synthesis failed for story %s sentence %s",
+					saved.id,
+					sentence_id,
+				)
+				continue
+			if ogg is None:
+				logger.error(
+					"Sentence audio synthesis failed for story %s sentence %s",
+					saved.id,
+					sentence_id,
+				)
+				continue
+			with Database(Path(settings.db_path)) as database:
+				database.put_audio(sentence_id, ogg)
 
 
 def _gloss_index(glosses: list[WordGloss]) -> dict[str, WordGloss]:
@@ -161,7 +163,9 @@ def _merged_gloss(glosses: list[WordGloss], surface: str, token: str) -> WordGlo
 
 
 def _resolve_gloss(
-	glosses: list[WordGloss], index: dict[str, WordGloss], token: str
+	glosses: list[WordGloss],
+	index: dict[str, WordGloss],
+	token: str,
 ) -> WordGloss | None:
 	surface = normalize(token)
 	if not surface:
@@ -174,10 +178,6 @@ def _resolve_gloss(
 
 def resolve_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
 	return _resolve_gloss(sentence.glosses, _gloss_index(sentence.glosses), token)
-
-
-def find_gloss(sentence: SentencePayload, token: str) -> WordGloss | None:
-	return resolve_gloss(sentence, token)
 
 
 def build_uploaded_story(settings: Settings, filename: str, text: str) -> StoryPayload:
@@ -193,18 +193,22 @@ def build_uploaded_story(settings: Settings, filename: str, text: str) -> StoryP
 	)
 
 
-def check_story_translation(
-	settings: Settings,
-	story: StoryPayload,
-	translation: str,
-) -> TranslationFeedback | None:
-	return chains.check_translation(settings, story, translation)
-
-
-def lookup_missing_gloss(
-	settings: Settings, database: Database, sentence: str, token: str
-) -> WordGloss | None:
-	return chains.lookup_gloss(settings, database, sentence, token)
+def read_uploaded_text(filename: str, stream: BinaryIO) -> str:
+	"""Read and validate an uploaded .txt file, raising UploadError on bad input."""
+	if not filename.lower().endswith(".txt"):
+		raise UploadError(400, "Only .txt files are supported.")
+	data = bytearray()
+	while chunk := stream.read(UPLOAD_READ_CHUNK_BYTES):
+		data.extend(chunk)
+		if len(data) > MAX_UPLOAD_SIZE_BYTES:
+			raise UploadError(413, "The file is too large.")
+	try:
+		text = data.decode("utf-8-sig")
+	except UnicodeDecodeError as error:
+		raise UploadError(400, "The file is not valid UTF-8 text.") from error
+	if not text.strip():
+		raise UploadError(400, "The file is empty.")
+	return text
 
 
 def count_new_words(story: StoryPayload) -> int:
@@ -219,53 +223,78 @@ def count_new_words(story: StoryPayload) -> int:
 	return len(new_words)
 
 
+def check_story_translation(
+	settings: Settings,
+	story: StoryRecord,
+	translation: str,
+) -> TranslationFeedback | None:
+	story_text = " ".join(sentence.text for sentence in story.sentences)
+	return chains.check_translation(settings, story_text, translation)
+
+
 def _cache_gloss(
-	settings: Settings, database: Database, sentence: str, token: str, gloss: WordGloss
+	settings: Settings,
+	sentence: str,
+	token: str,
+	gloss: WordGloss,
 ) -> None:
 	"""Store a gloss in the cache unless this word/context pair is already cached."""
 	context_hash = chains.gloss_cache_key(settings, sentence)
-	if database.get_gloss(settings.target_lang, settings.native_lang, token, context_hash) is None:
-		database.put_gloss(settings.target_lang, settings.native_lang, token, context_hash, gloss)
+	with Database(Path(settings.db_path)) as database:
+		if (
+			database.get_gloss(settings.target_lang, settings.native_lang, token, context_hash)
+			is None
+		):
+			database.put_gloss(
+				settings.target_lang,
+				settings.native_lang,
+				token,
+				context_hash,
+				gloss,
+			)
 
 
-def gloss_story(settings: Settings, story: StoryPayload) -> StoryPayload:
-	"""Gloss every word of every sentence so reading needs no lazy lookup."""
-	processed: list[SentencePayload] = []
-	cached: dict[str, WordGloss] = {}
-	database = Database(Path(settings.db_path))
-	try:
-		for sentence in story.sentences:
-			glosses = list(sentence.glosses)
-			index = _gloss_index(glosses)
-			for token in tokenize(sentence.text):
-				surface = normalize(token)
-				if not surface:
-					continue
-				gloss = _resolve_gloss(glosses, index, token)
+def gloss_story(settings: Settings, story: StoryPayload) -> StoryDraft:
+	"""Gloss every token of every sentence so reading needs no lazy lookup."""
+	in_run_cache: dict[tuple[str, str], WordGloss] = {}
+	sentences: list[SentenceDraft] = []
+	for sentence in story.sentences:
+		context_hash = chains.gloss_cache_key(settings, sentence.text)
+		glosses = list(sentence.glosses)
+		index = _gloss_index(glosses)
+		words: list[WordDraft] = []
+		for token in tokenize(sentence.text):
+			surface = normalize(token)
+			if not surface:
+				words.append(WordDraft(surface=token, normalized=surface, gloss=None))
+				continue
+			gloss = _resolve_gloss(glosses, index, token)
+			if gloss is None:
+				cache_key = (context_hash, surface)
+				gloss = in_run_cache.get(cache_key)
 				if gloss is None:
-					gloss = cached.get(surface)
+					with Database(Path(settings.db_path)) as database:
+						gloss = chains.lookup_gloss(settings, database, sentence.text, token)
 					if gloss is None:
-						gloss = lookup_missing_gloss(settings, database, sentence.text, token)
-						if gloss is None:
-							continue
-						cached[surface] = gloss
-					added = WordGloss(
-						surface=token,
-						lemma=gloss.lemma,
-						translation=gloss.translation,
-						pos=gloss.pos,
-						pronunciation=gloss.pronunciation,
-					)
-					glosses.append(added)
-					index.setdefault(surface, added)
-					gloss = added
-				_cache_gloss(settings, database, sentence.text, token, gloss)
-			processed.append(SentencePayload(text=sentence.text, glosses=glosses))
-	finally:
-		database.close()
-	return StoryPayload(
+						words.append(WordDraft(surface=token, normalized=surface, gloss=None))
+						continue
+					in_run_cache[cache_key] = gloss
+				added = WordGloss(
+					surface=token,
+					lemma=gloss.lemma,
+					translation=gloss.translation,
+					pos=gloss.pos,
+					pronunciation=gloss.pronunciation,
+				)
+				glosses.append(added)
+				index.setdefault(surface, added)
+				gloss = added
+			_cache_gloss(settings, sentence.text, token, gloss)
+			words.append(WordDraft(surface=token, normalized=surface, gloss=gloss))
+		sentences.append(SentenceDraft(text=sentence.text, words=words))
+	return StoryDraft(
 		title=story.title,
 		target_lang=story.target_lang,
 		native_lang=story.native_lang,
-		sentences=processed,
+		sentences=sentences,
 	)

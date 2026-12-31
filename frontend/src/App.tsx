@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
 	deleteStory,
+	errorMessage,
 	fetchStory,
 	regenerateStory,
 	uploadStory,
@@ -21,28 +22,40 @@ const EMPTY_SENTENCES: SentenceResponse[] = [];
 function StoriesView() {
 	const { storyState, pendingCount, buttonsDisabled, isGenerating, runStoryMutation } =
 		useStoryState();
+	const [uploadError, setUploadError] = useState<string | null>(null);
 
 	const handleRetry = async () => {
 		if (pendingCount > 0 || isGenerating) {
 			return;
 		}
-		await runStoryMutation(() => regenerateStory());
+		setUploadError(null);
+		try {
+			await runStoryMutation(() => regenerateStory());
+		} catch {
+			// Keep the current state so the action can be tried again.
+		}
 	};
 
 	const handleNewStory = (topic: string) => {
-		void runStoryMutation(() => regenerateStory(topic));
+		setUploadError(null);
+		void runStoryMutation(() => regenerateStory(topic)).catch(() => {});
 	};
 
 	const handleUploadStory = (file: File) => {
-		void runStoryMutation(() => uploadStory(file));
+		setUploadError(null);
+		void runStoryMutation(() => uploadStory(file)).catch((error: unknown) => {
+			setUploadError(errorMessage(error, "Could not upload that file."));
+		});
 	};
 
 	const handleSelectStory = (storyId: number) => {
-		void runStoryMutation(() => fetchStory(storyId));
+		setUploadError(null);
+		void runStoryMutation(() => fetchStory(storyId)).catch(() => {});
 	};
 
 	const handleRemoveStory = (storyId: number) => {
-		void runStoryMutation(() => deleteStory(storyId));
+		setUploadError(null);
+		void runStoryMutation(() => deleteStory(storyId)).catch(() => {});
 	};
 
 	const sentences = storyState?.story?.sentences ?? EMPTY_SENTENCES;
@@ -87,6 +100,7 @@ function StoriesView() {
 			<div id="story">
 				<StoryBody
 					storyState={storyState}
+					uploadError={uploadError}
 					buttonsDisabled={buttonsDisabled}
 					onRetry={handleRetry}
 					selected={selected}

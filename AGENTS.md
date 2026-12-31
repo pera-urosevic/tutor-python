@@ -27,3 +27,4 @@ All commands must complete with no errors or warnings.
 - Follow the existing project configuration in `pyproject.toml`.
 - Use `uv run` for all backend commands (tests, linting, type checking); bare `ruff`/`pyright` resolve to an interpreter without the project dependencies and fail.
 - Keep generated code formatted with tabs and double quotes, as configured by Ruff.
+- Rebuild the frontend with `pnpm -C frontend run build` after frontend changes so `backend/web/static/react/` serves the updated app; that build output is gitignored.

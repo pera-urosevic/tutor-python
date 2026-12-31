@@ -80,42 +80,38 @@ function InspectorContent({ result, playback, onTogglePlayback }: InspectorConte
 		return <p className={styles["inspector-idle"]}>Select a word</p>;
 	}
 
-	if (result.error !== null) {
+	if (result.gloss === null) {
 		return (
 			<>
 				<h2 className={styles["inspector-word"]} dir={result.direction}>
 					<LookupLink href={result.lookup_link}>{result.word_text}</LookupLink>
 				</h2>
 				<div className={styles["inspector-error"]} role="alert">
-					<p>{result.error}</p>
+					<p>Could not look up this word.</p>
 				</div>
 				<SentenceLine text={result.sentence_text} href={result.sentence_lookup_link} />
 			</>
 		);
 	}
 
-	if (result.gloss !== null) {
-		return (
-			<>
-				<h2 className={styles["inspector-word"]} dir={result.direction}>
-					<LookupLink href={result.lookup_link}>{result.gloss.surface}</LookupLink>
-				</h2>
-				<p className={styles["inspector-translation"]}>{result.gloss.translation}</p>
-				<dl className={styles["inspector-details"]}>
-					<dt>Lemma</dt>
-					<dd>{result.gloss.lemma}</dd>
-					<dt>Part of speech</dt>
-					<dd>{result.gloss.pos}</dd>
-					<dt>Pronunciation</dt>
-					<dd>{result.gloss.pronunciation || "(no pronunciation)"}</dd>
-				</dl>
-				<SentenceLine text={result.sentence_text} href={result.sentence_lookup_link} />
-				{result.audio_url !== null ? <SentenceAudioControl playback={playback} onToggle={onTogglePlayback} /> : null}
-			</>
-		);
-	}
-
-	return <p className={styles["inspector-idle"]}>{result.idle_text}</p>;
+	return (
+		<>
+			<h2 className={styles["inspector-word"]} dir={result.direction}>
+				<LookupLink href={result.lookup_link}>{result.gloss.surface}</LookupLink>
+			</h2>
+			<p className={styles["inspector-translation"]}>{result.gloss.translation}</p>
+			<dl className={styles["inspector-details"]}>
+				<dt>Lemma</dt>
+				<dd>{result.gloss.lemma}</dd>
+				<dt>Part of speech</dt>
+				<dd>{result.gloss.pos}</dd>
+				<dt>Pronunciation</dt>
+				<dd>{result.gloss.pronunciation || "(no pronunciation)"}</dd>
+			</dl>
+			<SentenceLine text={result.sentence_text} href={result.sentence_lookup_link} />
+			{result.audio_url !== null ? <SentenceAudioControl playback={playback} onToggle={onTogglePlayback} /> : null}
+		</>
+	);
 }
 
 export default function Inspector({ result, loading }: InspectorProps) {

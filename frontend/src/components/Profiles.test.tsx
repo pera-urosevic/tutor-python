@@ -111,9 +111,17 @@ describe("Profiles", () => {
 		expect(await screen.findByRole("heading", { name: "Travel" })).toBeInTheDocument();
 		const post = requests.find((request) => request.init?.method === "POST");
 		expect(post?.url).toBe("/api/profiles");
-		expect(bodyOf(post as RecordedRequest)).toMatchObject({
+		expect(bodyOf(post as RecordedRequest)).toEqual({
 			name: "Travel",
+			target_lang: "es",
+			native_lang: "en",
+			direction: "ltr",
+			level: "intermediate",
+			lookup_url: "https://translate.google.com/?sl=auto&tl=en&op=translate&text={word}",
+			chat_model: "gemma4",
 			voice: "default",
+			ai_url: "",
+			llm_timeout: 300,
 		});
 		expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
 	});
@@ -147,11 +155,17 @@ describe("Profiles", () => {
 		const put = requests.find((request) => request.init?.method === "PUT");
 		expect(put?.url).toBe("/api/profiles/1");
 		const body = bodyOf(put as RecordedRequest);
-		expect(body).toMatchObject({
+		expect(body).toEqual({
 			name: "Renamed",
 			target_lang: "fr",
+			native_lang: "en",
+			direction: "ltr",
 			level: "intermediate",
+			lookup_url: "https://translate.google.com/?text={word}",
+			chat_model: "gemma4",
 			voice: "fr_FR",
+			ai_url: "https://ai.example.test",
+			llm_timeout: 300,
 		});
 		expect("ai_key" in body).toBe(false);
 	});
@@ -265,7 +279,19 @@ describe("Profiles", () => {
 		).toBe(true);
 	});
 
-	it("shows a load error in the live region", async () => {
+	it("shows a load error with the HTTP detail in the live region", async () => {
+		stubFetch(async () => ({
+			ok: false,
+			status: 500,
+			json: async () => ({ detail: "Database is unavailable." }),
+		}));
+		const { container } = render(<Profiles />);
+
+		expect(await screen.findByText("Database is unavailable.")).toBeInTheDocument();
+		expect(container.querySelector(".profiles-error")).toHaveAttribute("aria-live", "polite");
+	});
+
+	it("falls back to a friendly load error when the response has no detail", async () => {
 		stubFetch(async () => ({ ok: false, status: 500, json: async () => ({}) }));
 		const { container } = render(<Profiles />);
 
@@ -273,10 +299,14 @@ describe("Profiles", () => {
 		expect(container.querySelector(".profiles-error")).toHaveAttribute("aria-live", "polite");
 	});
 
-	it("shows a save error and keeps the form open", async () => {
+	it("shows a save error with the HTTP detail and keeps the form open", async () => {
 		const { container } = await renderProfiles(async (request) => {
 			if (request.init?.method === "POST") {
-				return { ok: false, status: 409, json: async () => ({}) };
+				return {
+					ok: false,
+					status: 409,
+					json: async () => ({ detail: "A profile named Duplicate already exists." }),
+				};
 			}
 			return okResponse([defaultProfile, schoolProfile]);
 		});
@@ -287,7 +317,7 @@ describe("Profiles", () => {
 		});
 		fireEvent.submit(container.querySelector("form") as HTMLFormElement);
 
-		expect(await screen.findByText("Could not save the profile.")).toBeInTheDocument();
+		expect(await screen.findByText("A profile named Duplicate already exists.")).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
 	});
 });

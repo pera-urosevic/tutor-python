@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkTranslation, type TranslationCheckResponse } from "../api";
+import { ApiError, checkTranslation, type TranslationCheckResponse } from "../api";
 import { correctionResponse, deferred, feedbackResponse } from "../test/fixtures";
 import TranslationPractice from "./TranslationPractice";
 
@@ -66,9 +66,9 @@ describe("TranslationPractice", () => {
 		expect(await screen.findByText("Good translation.")).toBeInTheDocument();
 	});
 
-	it("renders an error response as an alert and a verdict with the correction classes", async () => {
+	it("renders a rejected check as an alert and a verdict with the correction classes", async () => {
 		checkTranslationMock
-			.mockResolvedValueOnce({ feedback: null, error: "Type a translation first." })
+			.mockRejectedValueOnce(new ApiError(422, "Translation must not be empty."))
 			.mockResolvedValueOnce(correctionResponse);
 		const { container } = renderPractice();
 		const form = container.querySelector(".translation-form") as HTMLFormElement;
@@ -77,7 +77,7 @@ describe("TranslationPractice", () => {
 
 		const alert = await screen.findByRole("alert");
 		expect(alert).toHaveClass("translation-error");
-		expect(alert).toHaveTextContent("Type a translation first.");
+		expect(alert).toHaveTextContent("Translation must not be empty.");
 
 		fireEvent.change(container.querySelector("#translation-input") as Element, {
 			target: { value: "J'ai allé les maison." },
@@ -173,7 +173,6 @@ describe("TranslationPractice", () => {
 					},
 				],
 			},
-			error: null,
 		});
 		const { container } = renderPractice();
 		const form = container.querySelector(".translation-form") as HTMLFormElement;

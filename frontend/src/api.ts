@@ -28,19 +28,6 @@ export interface StoryStateResponse {
 	selected_story_id: number | null;
 	stories: StorySummaryResponse[];
 	story: StoryResponse | null;
-	upload_error: string | null;
-}
-
-export interface WordsRoundResponse {
-	story_id: number;
-	story_title: string;
-	direction: string;
-	sentence_tokens: string[];
-	goal_index: number;
-	options: string[];
-	answer: string;
-	gloss: WordGlossResponse | null;
-	lookup_link: string | null;
 }
 
 export interface WordGlossResponse {
@@ -51,6 +38,18 @@ export interface WordGlossResponse {
 	pronunciation: string | null;
 }
 
+export interface WordsRoundResponse {
+	story_id: number;
+	story_title: string;
+	direction: string;
+	sentence_tokens: string[];
+	goal_index: number;
+	options: string[];
+	answer: string;
+	gloss: WordGlossResponse;
+	lookup_link: string | null;
+}
+
 export interface SelectRequest {
 	sentence: number;
 	token: number;
@@ -58,9 +57,7 @@ export interface SelectRequest {
 }
 
 export interface SelectResponse {
-	idle_text: string;
 	gloss: WordGlossResponse | null;
-	error: string | null;
 	word_text: string;
 	sentence_text: string;
 	lookup_link: string | null;
@@ -86,8 +83,7 @@ export interface TranslationCheckRequest {
 }
 
 export interface TranslationCheckResponse {
-	feedback: TranslationFeedbackResponse | null;
-	error: string | null;
+	feedback: TranslationFeedbackResponse;
 }
 
 export interface ProfileResponse {
@@ -108,43 +104,61 @@ export interface ProfileResponse {
 
 export interface ProfileRequest {
 	name: string;
-	target_lang?: string;
-	native_lang?: string;
-	direction?: string;
-	level?: string;
-	lookup_url?: string;
-	chat_model?: string;
-	voice?: string;
-	ai_url?: string;
+	target_lang: string;
+	native_lang: string;
+	direction: string;
+	level: string;
+	lookup_url: string;
+	chat_model: string;
+	voice: string;
+	ai_url: string;
 	ai_key?: string;
 	llm_timeout?: number;
 }
 
-class HttpError extends Error {
+export class ApiError extends Error {
 	readonly status: number;
+	readonly detail: string;
 
-	constructor(status: number) {
-		super(`Request failed with status ${status}`);
-		this.name = "HttpError";
+	constructor(status: number, detail: string) {
+		super(detail !== "" ? detail : `Request failed with status ${status}`);
+		this.name = "ApiError";
 		this.status = status;
+		this.detail = detail;
 	}
+}
+
+export function errorMessage(error: unknown, fallback: string): string {
+	if (error instanceof ApiError && error.detail.trim() !== "") {
+		return error.detail;
+	}
+	return fallback;
+}
+
+async function responseDetail(response: Response): Promise<string> {
+	let body: unknown;
+	try {
+		body = await response.json();
+	} catch {
+		return "";
+	}
+	if (isRecord(body) && body.detail !== undefined) {
+		if (typeof body.detail === "string") {
+			return body.detail.trim() === "" ? "" : body.detail;
+		}
+		if (body.detail !== null) {
+			return JSON.stringify(body.detail);
+		}
+	}
+	return "";
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
 	const response = init === undefined ? await fetch(url) : await fetch(url, init);
 	if (!response.ok) {
-		throw new HttpError(response.status);
+		throw new ApiError(response.status, await responseDetail(response));
 	}
 	return (await response.json()) as T;
-}
-
-function withEndpointMessage(message: string) {
-	return (error: unknown): never => {
-		if (error instanceof HttpError) {
-			throw new Error(`${message}: ${error.status}`);
-		}
-		throw error;
-	};
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -155,12 +169,49 @@ function isNullableString(value: unknown): value is string | null {
 	return value === null || typeof value === "string";
 }
 
-function isNullableRecord(value: unknown): value is Record<string, unknown> | null {
-	return value === null || isRecord(value);
-}
-
 function isStringArray(value: unknown): value is string[] {
 	return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isWordGloss(value: unknown): value is WordGlossResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return (
+		typeof value.surface === "string" &&
+		typeof value.lemma === "string" &&
+		typeof value.translation === "string" &&
+		typeof value.pos === "string" &&
+		isNullableString(value.pronunciation)
+	);
+}
+
+function isStorySummaryResponse(value: unknown): value is StorySummaryResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return typeof value.id === "number" && typeof value.title === "string" && typeof value.created_at === "string";
+}
+
+function isSentenceResponse(value: unknown): value is SentenceResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return typeof value.index === "number" && typeof value.text === "string" && isStringArray(value.tokens);
+}
+
+function isStoryResponse(value: unknown): value is StoryResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return (
+		typeof value.id === "number" &&
+		typeof value.title === "string" &&
+		typeof value.target_lang === "string" &&
+		typeof value.native_lang === "string" &&
+		Array.isArray(value.sentences) &&
+		value.sentences.every(isSentenceResponse)
+	);
 }
 
 function isStoryStateResponse(value: unknown): value is StoryStateResponse {
@@ -177,8 +228,8 @@ function isStoryStateResponse(value: unknown): value is StoryStateResponse {
 		typeof value.native_lang === "string" &&
 		(value.selected_story_id === null || typeof value.selected_story_id === "number") &&
 		Array.isArray(value.stories) &&
-		isNullableRecord(value.story) &&
-		isNullableString(value.upload_error)
+		value.stories.every(isStorySummaryResponse) &&
+		(value.story === null || isStoryResponse(value.story))
 	);
 }
 
@@ -187,9 +238,7 @@ function isSelectResponse(value: unknown): value is SelectResponse {
 		return false;
 	}
 	return (
-		typeof value.idle_text === "string" &&
-		isNullableRecord(value.gloss) &&
-		isNullableString(value.error) &&
+		(value.gloss === null || isWordGloss(value.gloss)) &&
 		typeof value.word_text === "string" &&
 		typeof value.sentence_text === "string" &&
 		isNullableString(value.lookup_link) &&
@@ -199,11 +248,30 @@ function isSelectResponse(value: unknown): value is SelectResponse {
 	);
 }
 
-function isTranslationCheckResponse(value: unknown): value is TranslationCheckResponse {
+function isTranslationCorrectionResponse(value: unknown): value is TranslationCorrectionResponse {
 	if (!isRecord(value)) {
 		return false;
 	}
-	return isNullableRecord(value.feedback) && isNullableString(value.error);
+	return (
+		typeof value.original === "string" &&
+		typeof value.corrected === "string" &&
+		typeof value.explanation === "string"
+	);
+}
+
+function isTranslationFeedbackResponse(value: unknown): value is TranslationFeedbackResponse {
+	if (!isRecord(value)) {
+		return false;
+	}
+	return (
+		typeof value.verdict === "string" &&
+		Array.isArray(value.corrections) &&
+		value.corrections.every(isTranslationCorrectionResponse)
+	);
+}
+
+function isTranslationCheckResponse(value: unknown): value is TranslationCheckResponse {
+	return isRecord(value) && isTranslationFeedbackResponse(value.feedback);
 }
 
 function isWordsRoundResponse(value: unknown): value is WordsRoundResponse {
@@ -225,7 +293,7 @@ function isWordsRoundResponse(value: unknown): value is WordsRoundResponse {
 		typeof value.answer === "string" &&
 		value.answer === value.sentence_tokens[value.goal_index] &&
 		value.options.includes(value.answer) &&
-		isNullableRecord(value.gloss) &&
+		isWordGloss(value.gloss) &&
 		isNullableString(value.lookup_link)
 	);
 }
@@ -299,9 +367,7 @@ function parseProfileList(value: unknown): ProfileResponse[] {
 
 export async function fetchStory(storyId?: number): Promise<StoryStateResponse> {
 	const url = storyId === undefined ? "/api/story" : `/api/story?story_id=${storyId}`;
-	return request<unknown>(url)
-		.then(parseStoryState)
-		.catch(withEndpointMessage("Failed to load story"));
+	return request<unknown>(url).then(parseStoryState);
 }
 
 export async function regenerateStory(topic?: string): Promise<StoryStateResponse> {
@@ -309,9 +375,7 @@ export async function regenerateStory(topic?: string): Promise<StoryStateRespons
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(topic === undefined ? {} : { topic }),
-	})
-		.then(parseStoryState)
-		.catch(withEndpointMessage("Failed to regenerate story"));
+	}).then(parseStoryState);
 }
 
 export async function uploadStory(file: File): Promise<StoryStateResponse> {
@@ -320,9 +384,7 @@ export async function uploadStory(file: File): Promise<StoryStateResponse> {
 	return request<unknown>("/api/story/upload", {
 		method: "POST",
 		body: formData,
-	})
-		.then(parseStoryState)
-		.catch(withEndpointMessage("Failed to upload story"));
+	}).then(parseStoryState);
 }
 
 export async function deleteStory(storyId: number): Promise<StoryStateResponse> {
@@ -330,9 +392,7 @@ export async function deleteStory(storyId: number): Promise<StoryStateResponse> 
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ story_id: storyId }),
-	})
-		.then(parseStoryState)
-		.catch(withEndpointMessage("Failed to delete story"));
+	}).then(parseStoryState);
 }
 
 export async function selectWord(payload: SelectRequest): Promise<SelectResponse> {
@@ -340,9 +400,7 @@ export async function selectWord(payload: SelectRequest): Promise<SelectResponse
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(payload),
-	})
-		.then(parseSelectResponse)
-		.catch(withEndpointMessage("Failed to select word"));
+	}).then(parseSelectResponse);
 }
 
 export async function checkTranslation(
@@ -352,21 +410,15 @@ export async function checkTranslation(
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(payload),
-	})
-		.then(parseTranslationCheckResponse)
-		.catch(withEndpointMessage("Failed to check translation"));
+	}).then(parseTranslationCheckResponse);
 }
 
 export async function fetchWordsRound(): Promise<WordsRoundResponse> {
-	return request<unknown>("/api/words/round")
-		.then(parseWordsRoundResponse)
-		.catch(withEndpointMessage("Failed to load Words round"));
+	return request<unknown>("/api/words/round").then(parseWordsRoundResponse);
 }
 
 export async function fetchProfiles(): Promise<ProfileResponse[]> {
-	return request<unknown>("/api/profiles")
-		.then(parseProfileList)
-		.catch(withEndpointMessage("Failed to load profiles"));
+	return request<unknown>("/api/profiles").then(parseProfileList);
 }
 
 export async function createProfile(payload: ProfileRequest): Promise<ProfileResponse> {
@@ -374,9 +426,7 @@ export async function createProfile(payload: ProfileRequest): Promise<ProfileRes
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(payload),
-	})
-		.then(parseProfile)
-		.catch(withEndpointMessage("Failed to save profile"));
+	}).then(parseProfile);
 }
 
 export async function updateProfile(
@@ -387,19 +437,17 @@ export async function updateProfile(
 		method: "PUT",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(payload),
-	})
-		.then(parseProfile)
-		.catch(withEndpointMessage("Failed to save profile"));
+	}).then(parseProfile);
 }
 
 export async function deleteProfile(profileId: number): Promise<ProfileResponse[]> {
-	return request<unknown>(`/api/profiles/${profileId}`, { method: "DELETE" })
-		.then(parseProfileList)
-		.catch(withEndpointMessage("Failed to delete profile"));
+	return request<unknown>(`/api/profiles/${profileId}`, { method: "DELETE" }).then(
+		parseProfileList,
+	);
 }
 
 export async function activateProfile(profileId: number): Promise<ProfileResponse> {
-	return request<unknown>(`/api/profiles/${profileId}/activate`, { method: "POST" })
-		.then(parseProfile)
-		.catch(withEndpointMessage("Failed to activate profile"));
+	return request<unknown>(`/api/profiles/${profileId}/activate`, { method: "POST" }).then(
+		parseProfile,
+	);
 }

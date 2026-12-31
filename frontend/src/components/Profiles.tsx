@@ -3,6 +3,7 @@ import {
 	activateProfile,
 	createProfile,
 	deleteProfile,
+	errorMessage,
 	fetchProfiles,
 	updateProfile,
 	type ProfileRequest,
@@ -60,16 +61,16 @@ const PROFILE_FIELDS: ProfileField[] = [
 
 const EMPTY_FORM_VALUES: ProfileFormValues = {
 	name: "",
-	target_lang: "",
-	native_lang: "",
+	target_lang: "es",
+	native_lang: "en",
 	direction: "ltr",
 	level: "intermediate",
-	lookup_url: "",
-	chat_model: "",
+	lookup_url: "https://translate.google.com/?sl=auto&tl=en&op=translate&text={word}",
+	chat_model: "gemma4",
 	voice: "default",
 	ai_url: "",
 	ai_key: "",
-	llm_timeout: "",
+	llm_timeout: "300",
 };
 
 function formValuesFromProfile(profile: ProfileResponse): ProfileFormValues {
@@ -126,9 +127,9 @@ export default function Profiles() {
 					setProfiles(loaded);
 				}
 			})
-			.catch(() => {
+			.catch((loadError: unknown) => {
 				if (!cancelled) {
-					setError(LOAD_ERROR_TEXT);
+					setError(errorMessage(loadError, LOAD_ERROR_TEXT));
 				}
 			});
 		return () => {
@@ -187,8 +188,8 @@ export default function Profiles() {
 				});
 				setForm(null);
 			})
-			.catch(() => {
-				setError(SAVE_ERROR_TEXT);
+			.catch((saveError: unknown) => {
+				setError(errorMessage(saveError, SAVE_ERROR_TEXT));
 			})
 			.finally(() => {
 				setBusy(false);
@@ -211,8 +212,8 @@ export default function Profiles() {
 					),
 				);
 			})
-			.catch(() => {
-				setError(ACTIVATE_ERROR_TEXT);
+			.catch((activateError: unknown) => {
+				setError(errorMessage(activateError, ACTIVATE_ERROR_TEXT));
 			})
 			.finally(() => {
 				setBusy(false);
@@ -231,8 +232,8 @@ export default function Profiles() {
 				setPendingDeleteId(null);
 				setForm((current) => (current?.profileId === profileId ? null : current));
 			})
-			.catch(() => {
-				setError(DELETE_ERROR_TEXT);
+			.catch((deleteError: unknown) => {
+				setError(errorMessage(deleteError, DELETE_ERROR_TEXT));
 			})
 			.finally(() => {
 				setBusy(false);

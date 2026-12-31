@@ -1,174 +1,153 @@
-from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.config import Settings
 from backend.db import Database
-from backend.schemas import SentencePayload, StoryPayload, WordGloss
+from backend.schemas import SentenceDraft, StoryDraft, WordDraft, WordGloss
+from backend.web import service
+from backend.web.api import STORY_NOT_FOUND_TEXT
 from backend.web.app import create_app
-from backend.web.service import find_gloss
 
 
-def make_story() -> StoryPayload:
-	return StoryPayload(
-		title="El zorro",
+def _seed_story(settings: Settings) -> tuple[int, list[int]]:
+	hola = WordGloss(
+		surface="Hola",
+		lemma="hola",
+		translation="hello",
+		pos="INTJ",
+		pronunciation="OH-lah",
+	)
+	adios = WordGloss(surface="Adiós", lemma="adiós", translation="bye", pos="INTJ")
+	draft = StoryDraft(
+		title="Saludo",
 		target_lang="es",
 		native_lang="en",
 		sentences=[
-			SentencePayload(
-				text="El zorro corre.",
-				glosses=[
-					WordGloss(
-						surface="El",
-						lemma="el",
-						translation="the",
-						pos="article",
-					),
-					WordGloss(
-						surface="zorro",
-						lemma="zorro",
-						translation="fox",
-						pos="noun",
-						pronunciation="SOH-rroh",
-					),
+			SentenceDraft(
+				text="Hola mundo.",
+				words=[
+					WordDraft(surface="Hola", normalized="hola", gloss=hola),
+					WordDraft(surface="mundo.", normalized="mundo", gloss=None),
 				],
 			),
-			SentencePayload(text="Hola mundo.", glosses=[]),
+			SentenceDraft(
+				text="Adiós.",
+				words=[WordDraft(surface="Adiós.", normalized="adiós", gloss=adios)],
+			),
 		],
 	)
+	with Database(Path(settings.db_path)) as database:
+		saved = database.save_story(draft)
+		database.put_audio(saved.sentence_ids[0], b"ogg-audio")
+	return saved.id, saved.sentence_ids
 
 
-def make_prefix_story() -> StoryPayload:
-	return StoryPayload(
-		title="Prefix story",
-		target_lang="es",
-		native_lang="en",
-		sentences=[
-			SentencePayload(
-				text="prefix.",
-				glosses=[
-					WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
-					WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
-				],
-			)
-		],
-	)
+def test_select_returns_gloss_lookup_links_direction_and_audio(
+	settings: Settings,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	story_id, sentence_ids = _seed_story(settings)
 
+	def fail_lookup(*_args: object) -> None:
+		raise AssertionError("select must not call the LLM")
 
-def make_client(tmp_path: Path, story: StoryPayload) -> Iterator[TestClient]:
-	db_path = tmp_path / "tutor.db"
-	database = Database(db_path)
-	try:
-		database.save_story(story)
-	finally:
-		database.close()
-	settings = Settings(db_path=str(db_path))
-	with TestClient(create_app(settings)) as test_client:
-		yield test_client
-
-
-@pytest.fixture
-def prefix_client(tmp_path: Path) -> Iterator[TestClient]:
-	yield from make_client(tmp_path, make_prefix_story())
-
-
-def test_find_gloss_matches_case_and_punctuation() -> None:
-	sentence = make_story().sentences[0]
-
-	gloss = find_gloss(sentence, "ZORRO,")
-
-	assert gloss is not None
-	assert gloss.translation == "fox"
-
-
-def test_find_gloss_merges_adjacent_prefix_glosses() -> None:
-	sentence = SentencePayload(
-		text="prefix.",
-		glosses=[
-			WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
-			WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
-		],
-	)
-
-	gloss = find_gloss(sentence, "prefix")
-
-	assert gloss is not None
-	assert gloss.surface == "prefix"
-	assert gloss.translation == "before attach"
-	assert gloss.lemma == "fix"
-
-
-def test_find_gloss_prefers_exact_match_over_merge() -> None:
-	sentence = SentencePayload(
-		text="prefix",
-		glosses=[
-			WordGloss(surface="prefix", lemma="fix", translation="exact", pos="noun"),
-			WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
-			WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
-		],
-	)
-
-	gloss = find_gloss(sentence, "prefix")
-
-	assert gloss is not None
-	assert gloss.translation == "exact"
-
-
-def test_find_gloss_does_not_merge_non_adjacent_glosses() -> None:
-	sentence = SentencePayload(
-		text="prefix",
-		glosses=[
-			WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
-			WordGloss(surface="mid", lemma="mid", translation="middle", pos="root"),
-			WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
-		],
-	)
-
-	assert find_gloss(sentence, "prefix") is None
-
-
-def test_find_gloss_does_not_merge_overshooting_glosses() -> None:
-	sentence = SentencePayload(
-		text="prefi",
-		glosses=[
-			WordGloss(surface="pre", lemma="pre", translation="before", pos="prefix"),
-			WordGloss(surface="fix", lemma="fix", translation="attach", pos="root"),
-		],
-	)
-
-	assert find_gloss(sentence, "prefi") is None
-
-
-def test_find_gloss_returns_none_when_nothing_matches() -> None:
-	sentence = make_story().sentences[0]
-
-	assert find_gloss(sentence, "missing") is None
-
-
-def test_selecting_split_prefix_word_returns_merged_gloss(prefix_client: TestClient) -> None:
-	response = prefix_client.post("/api/select", json={"sentence": 0, "token": 0})
-
+	monkeypatch.setattr(service.chains, "lookup_gloss", fail_lookup)
+	app = create_app(settings)
+	with TestClient(app, base_url="http://127.0.0.1") as client:
+		response = client.post(
+			"/api/select",
+			json={"sentence": 0, "token": 0, "story_id": story_id},
+		)
 	assert response.status_code == 200
-	assert response.json()["gloss"]["translation"] == "before attach"
+	payload = cast(dict[str, object], response.json())
+	gloss = cast(dict[str, object], payload["gloss"])
+	assert gloss["lemma"] == "hola"
+	assert gloss["translation"] == "hello"
+	assert gloss["pos"] == "INTJ"
+	assert gloss["pronunciation"] == "OH-lah"
+	assert payload["word_text"] == "Hola"
+	assert payload["sentence_text"] == "Hola mundo."
+	assert payload["direction"] == "ltr"
+	assert payload["audio_url"] == f"/api/audio/{sentence_ids[0]}"
+	expected_word_link = settings.lookup_url.replace("{word}", quote("Hola", safe=""))
+	expected_sentence_link = settings.lookup_url.replace("{word}", quote("Hola mundo.", safe=""))
+	assert payload["lookup_link"] == expected_word_link
+	assert payload["sentence_lookup_link"] == expected_sentence_link
 
 
-def test_select_sets_audio_url_only_when_the_sentence_has_audio(tmp_path: Path) -> None:
-	db_path = tmp_path / "tutor.db"
-	database = Database(db_path)
-	try:
-		story_id = database.save_story(make_story())
-		database.put_audio(story_id, 0, b"OggS-audio")
-	finally:
-		database.close()
-	settings = Settings(db_path=str(db_path))
+def test_select_returns_null_gloss_and_null_audio_when_missing(settings: Settings) -> None:
+	_story_id, sentence_ids = _seed_story(settings)
+	app = create_app(settings)
+	with TestClient(app, base_url="http://127.0.0.1") as client:
+		missed = client.post("/api/select", json={"sentence": 0, "token": 1})
+		assert missed.status_code == 200
+		missed_payload = cast(dict[str, object], missed.json())
+		assert missed_payload["gloss"] is None
+		assert missed_payload["word_text"] == "mundo."
+		assert missed_payload["audio_url"] == f"/api/audio/{sentence_ids[0]}"
 
-	with TestClient(create_app(settings)) as client:
-		with_audio = client.post("/api/select", json={"sentence": 0, "token": 1})
-		without_audio = client.post("/api/select", json={"sentence": 1, "token": 0})
+		no_audio = client.post("/api/select", json={"sentence": 1, "token": 0})
+		assert no_audio.status_code == 200
+		no_audio_payload = cast(dict[str, object], no_audio.json())
+		assert no_audio_payload["gloss"] is not None
+		assert no_audio_payload["audio_url"] is None
 
-	assert with_audio.status_code == 200
-	assert with_audio.json()["audio_url"] == f"/api/audio?story_id={story_id}&sentence=0"
-	assert without_audio.status_code == 200
-	assert without_audio.json()["audio_url"] is None
+
+def test_select_scopes_to_active_pair_and_validates_indices(settings: Settings) -> None:
+	active_id, _ = _seed_story(settings)
+	foreign_draft = StoryDraft(
+		title="Ajeno",
+		target_lang="fr",
+		native_lang="en",
+		sentences=[SentenceDraft(text="Bonjour.", words=[])],
+	)
+	with Database(Path(settings.db_path)) as database:
+		foreign_id = database.save_story(foreign_draft).id
+	app = create_app(settings)
+	with TestClient(app, base_url="http://127.0.0.1") as client:
+		foreign = client.post(
+			"/api/select", json={"sentence": 0, "token": 0, "story_id": foreign_id}
+		)
+		assert foreign.status_code == 404
+		assert foreign.json()["detail"] == STORY_NOT_FOUND_TEXT
+
+		missing_story = client.post(
+			"/api/select", json={"sentence": 0, "token": 0, "story_id": 9999}
+		)
+		assert missing_story.status_code == 404
+		assert missing_story.json()["detail"] == STORY_NOT_FOUND_TEXT
+
+		missing_sentence = client.post(
+			"/api/select", json={"sentence": 5, "token": 0, "story_id": active_id}
+		)
+		assert missing_sentence.status_code == 404
+		assert missing_sentence.json()["detail"] == "Sentence not found"
+
+		missing_token = client.post(
+			"/api/select", json={"sentence": 0, "token": 9, "story_id": active_id}
+		)
+		assert missing_token.status_code == 404
+		assert missing_token.json()["detail"] == "Word not found"
+
+		latest = client.post("/api/select", json={"sentence": 0, "token": 0})
+		assert latest.status_code == 200
+
+
+def test_select_without_active_pair_story_is_404(settings: Settings) -> None:
+	foreign_draft = StoryDraft(
+		title="Ajeno",
+		target_lang="fr",
+		native_lang="en",
+		sentences=[SentenceDraft(text="Bonjour.", words=[])],
+	)
+	with Database(Path(settings.db_path)) as database:
+		database.save_story(foreign_draft)
+	app = create_app(settings)
+	with TestClient(app, base_url="http://127.0.0.1") as client:
+		response = client.post("/api/select", json={"sentence": 0, "token": 0})
+	assert response.status_code == 404
+	assert response.json()["detail"] == STORY_NOT_FOUND_TEXT

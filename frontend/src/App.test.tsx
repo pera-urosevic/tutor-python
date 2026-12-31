@@ -265,14 +265,7 @@ describe("App", () => {
 	});
 
 	it("renders a miss response with the error text and word and sentence links", async () => {
-		stubFetch(async () =>
-			okResponse(
-				selectResponse({
-					gloss: null,
-					error: "Could not look up this word.",
-				}),
-			),
-		);
+		stubFetch(async () => okResponse(selectResponse({ gloss: null })));
 		const { container } = renderStories();
 		await screen.findByRole("heading", { name: "Test story" });
 
@@ -563,35 +556,36 @@ describe("App", () => {
 		expect(getStoryCallCount()).toBe(3);
 	});
 
-	it("starts generation with a POST when the initial state is idle and empty", async () => {
+	it("shows the empty state for an idle initial state without auto-generating", async () => {
+		const { fetchMock, regenerateRequests } = stubStoryFetch(async () => okResponse(idleState));
+		renderStories();
+
+		expect(await screen.findByText(/No story to show yet/)).toBeInTheDocument();
+		expect(regenerateRequests).toEqual([]);
+		expect(fetchMock).not.toHaveBeenCalledWith("/api/story/regenerate", expect.anything());
+	});
+
+	it("starts generation only when New story is pressed from idle", async () => {
 		vi.useFakeTimers();
-		const payloads = [idleState, readyState];
+		const payloads = [idleState, generatingState];
 		const { regenerateRequests, getStoryCallCount } = stubStoryFetch(async (callIndex) =>
 			okResponse(payloads[Math.min(callIndex, payloads.length - 1)]),
 		);
 		renderStories();
 		await advanceTimers(0);
 
-		expect(regenerateRequests).toEqual([{}]);
-		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+		expect(regenerateRequests).toEqual([]);
+		expect(getStoryCallCount()).toBe(1);
 
-		await advanceTimers(2000);
-		expect(screen.getByRole("heading", { name: "Test story" })).toBeInTheDocument();
-		expect(getStoryCallCount()).toBe(2);
-	});
-
-	it("re-reads the story when starting from idle conflicts with another client", async () => {
-		vi.useFakeTimers();
-		const payloads = [idleState, generatingState];
-		const { regenerateRequests } = stubStoryFetch(
-			async (callIndex) => okResponse(payloads[Math.min(callIndex, payloads.length - 1)]),
-			async () => ({ ok: false, status: 409, json: async () => ({ detail: "running" }) }),
-		);
-		renderStories();
+		fireEvent.click(screen.getByRole("button", { name: "New story" }));
 		await advanceTimers(0);
 
-		expect(regenerateRequests).toEqual([{}]);
+		expect(regenerateRequests).toEqual([{ topic: "" }]);
 		expect(screen.getByText("Generating story...")).toBeInTheDocument();
+		expect(getStoryCallCount()).toBe(1);
+
+		await advanceTimers(2000);
+		expect(getStoryCallCount()).toBe(2);
 	});
 
 	it("stops polling on unmount", async () => {
@@ -852,42 +846,61 @@ describe("App", () => {
 		);
 	});
 
-	it("renders upload_error as the standalone alert when there is no story", async () => {
-		stubFetch(async () => okResponse(selectResponse()), {
-			...readyState,
-			selected_story_id: null,
-			story: null,
-			upload_error: "Could not read that file.",
+	it("keeps an upload error local to the view when there is no story", async () => {
+		const fetchMock = vi.fn(async (url: unknown) => {
+			if (url === "/api/story") {
+				return okResponse(idleState);
+			}
+			if (url === "/api/story/upload") {
+				return { ok: false, status: 400, json: async () => ({ detail: "Unsupported file." }) };
+			}
+			throw new Error(`Unexpected fetch: ${String(url)}`);
 		});
+		vi.stubGlobal("fetch", fetchMock);
 		const { container } = renderStories();
+		await screen.findByText(/No story to show yet/);
+
+		const file = new File(["Bad"], "story.pdf", { type: "application/pdf" });
+		fireEvent.change(container.querySelector("#story-file") as Element, {
+			target: { files: [file] },
+		});
+		fireEvent.submit(container.querySelector(".upload-story-form") as Element);
 
 		const alert = await screen.findByRole("alert");
-		expect(container.querySelector(".story-upload-error")).toBe(alert);
-		expect(container.querySelector(".upload-error-text")).toHaveTextContent(
-			"Could not read that file.",
+		expect(container.querySelector(".upload-error")).toBe(alert);
+		expect(alert).toHaveTextContent("Unsupported file.");
+		expect(container).toHaveTextContent(
+			"No story to show yet. Press New story or upload a story.",
 		);
-		expect(container.querySelector(".upload-error")).not.toBeInTheDocument();
-		expect(container.querySelector("#story .story-upload-error")).toBeInTheDocument();
 		expect(screen.queryByRole("heading", { name: "Test story" })).not.toBeInTheDocument();
 	});
 
-	it("renders upload_error inline when there is a story", async () => {
-		stubFetch(async () => okResponse(selectResponse()), {
-			...readyState,
-			upload_error: "Could not read that file.",
+	it("renders a local upload error above an existing story", async () => {
+		const fetchMock = vi.fn(async (url: unknown) => {
+			if (url === "/api/story") {
+				return okResponse(readyState);
+			}
+			if (url === "/api/story/upload") {
+				return { ok: false, status: 413, json: async () => ({ detail: "Story is too long." }) };
+			}
+			throw new Error(`Unexpected fetch: ${String(url)}`);
 		});
+		vi.stubGlobal("fetch", fetchMock);
 		const { container } = renderStories();
-
 		await screen.findByRole("heading", { name: "Test story" });
 
-		const inline = container.querySelector(".upload-error");
-		expect(inline).toBeInTheDocument();
-		expect(inline).toHaveAttribute("role", "alert");
-		expect(inline).toHaveTextContent("Could not read that file.");
-		expect(container.querySelector(".story-upload-error")).not.toBeInTheDocument();
+		const file = new File(["Un mot."], "story.txt", { type: "text/plain" });
+		fireEvent.change(container.querySelector("#story-file") as Element, {
+			target: { files: [file] },
+		});
+		fireEvent.submit(container.querySelector(".upload-story-form") as Element);
+
+		const inline = await screen.findByRole("alert");
+		expect(container.querySelector(".upload-error")).toBe(inline);
+		expect(inline).toHaveTextContent("Story is too long.");
 		const heading = container.querySelector(".story-title");
 		expect(
-			(inline?.compareDocumentPosition(heading as Node) ?? 0) &
+			(inline.compareDocumentPosition(heading as Node) ?? 0) &
 				Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	});
@@ -998,6 +1011,14 @@ describe("App", () => {
 					goal_index: 1,
 					options: ["monde", "chat", "chien", "maison", "table", "chaise"],
 					answer: "monde",
+					gloss: {
+						surface: "monde",
+						lemma: "monde",
+						translation: "world",
+						pos: "NOUN",
+						pronunciation: null,
+					},
+					lookup_link: null,
 				});
 			}
 			if (url === "/api/profiles") {

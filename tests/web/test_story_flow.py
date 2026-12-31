@@ -1,354 +1,242 @@
-import logging
-import sqlite3
 import threading
 import time
 from pathlib import Path
-from typing import Any
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
-from backend import audio, chains
-from backend.config import Settings
+from backend.config import Settings, SettingsStore
 from backend.db import Database
-from backend.schemas import SentencePayload, StoryPayload, WordGloss
-from backend.web.api import create_api_router
-from backend.web.app import create_app
-from backend.web.service import StoryGenerator
+from backend.schemas import (
+	SentenceDraft,
+	SentencePayload,
+	StoryDraft,
+	StoryPayload,
+	WordDraft,
+	WordGloss,
+)
+from backend.web import service
+from backend.web.service import GenerationStatus, StoryGenerator
 
 
-def make_story(title: str = "El zorro") -> StoryPayload:
-	return StoryPayload(
-		title=title,
-		target_lang="es",
-		native_lang="en",
-		sentences=[SentencePayload(text="El zorro corre.", glosses=[])],
-	)
-
-
-def make_settings(tmp_path: Path) -> Settings:
-	return Settings(
-		db_path=str(tmp_path / "tutor.db"),
-		ai_url="http://127.0.0.1:1234/v1",
-		ai_key="test-key",
-	)
-
-
-def seed_story(settings: Settings, story: StoryPayload) -> None:
-	database = Database(Path(settings.db_path))
-	try:
-		database.save_story(story)
-	finally:
-		database.close()
-
-
-def poll_title(client: TestClient, title: str, timeout: float = 5.0) -> dict[str, Any]:
+def _wait_for_finish(generator: StoryGenerator, timeout: float = 2.0) -> GenerationStatus:
 	deadline = time.monotonic() + timeout
-	while time.monotonic() < deadline:
-		payload: dict[str, Any] = client.get("/api/story").json()
-		story = payload["story"]
-		if story is not None and story["title"] == title:
-			return payload
+	while generator.status == "running" and time.monotonic() < deadline:
 		time.sleep(0.01)
-	raise AssertionError(f"{title!r} did not appear in /api/story")
+	return generator.status
 
 
-def poll_state(client: TestClient, state: str, timeout: float = 5.0) -> dict[str, Any]:
-	deadline = time.monotonic() + timeout
-	while time.monotonic() < deadline:
-		payload: dict[str, Any] = client.get("/api/story").json()
-		if payload["state"] == state:
-			return payload
-		time.sleep(0.01)
-	raise AssertionError(f"state {state!r} did not appear in /api/story")
-
-
-@pytest.fixture(autouse=True)
-def _fake_contextual_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
-	def fake_lookup(
-		_settings: Settings, _database: Database, _sentence: str, token: str
-	) -> WordGloss:
-		return WordGloss(surface=token, lemma=token, translation=f"gloss:{token}", pos="noun")
-
-	monkeypatch.setattr(chains, "lookup_gloss", fake_lookup)
-
-
-@pytest.fixture(autouse=True)
-def _fake_synthesizer(monkeypatch: pytest.MonkeyPatch) -> None:
-	def fake_synthesize(text: str, lang: str, voice: str) -> bytes:
-		return f"ogg:{lang}:{voice}:{text}".encode()
-
-	monkeypatch.setattr(audio, "synthesize_sentence", fake_synthesize)
-
-
-def test_existing_story_returns_without_generation(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = make_settings(tmp_path)
-	seed_story(settings, make_story())
-	calls: list[Settings] = []
-
-	def fake_generate(generation_settings: Settings, topic: str | None = None) -> StoryPayload:
-		calls.append(generation_settings)
-		return make_story()
-
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	with TestClient(create_app(settings)) as client:
-		response = client.get("/api/story")
-
-	assert response.status_code == 200
-	assert response.json()["story"]["title"] == "El zorro"
-	assert calls == []
-
-
-def test_finished_generation_is_persisted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	settings = make_settings(tmp_path)
-
-	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
-		return make_story()
-
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	with TestClient(create_app(settings)) as client:
-		client.post("/api/story/regenerate", json={})
-		payload = poll_title(client, "El zorro")
-
-	assert payload["state"] == "ready"
-	database = Database(Path(settings.db_path))
-	try:
-		stored = database.latest_story()
-	finally:
-		database.close()
-	assert stored is not None
-	assert stored.title == "El zorro"
-
-
-def test_generated_story_is_glossed_before_saving(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = make_settings(tmp_path)
-	story = StoryPayload(
-		title="T",
-		target_lang="es",
-		native_lang="en",
-		sentences=[
-			SentencePayload(
-				text="foo bar baz.",
-				glosses=[
-					WordGloss(surface="foo", lemma="foo", translation="first", pos="noun"),
-					WordGloss(surface="bar", lemma="bar", translation="second", pos="noun"),
-				],
-			)
-		],
-	)
-
-	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
-		return story
-
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	with TestClient(create_app(settings)) as client:
-		client.post("/api/story/regenerate", json={})
-		poll_title(client, "T")
-
-	database = Database(Path(settings.db_path))
-	try:
-		stored = database.latest_story()
-	finally:
-		database.close()
-	assert stored is not None
-	assert [gloss.surface for gloss in stored.sentences[0].glosses] == ["foo", "bar", "baz."]
-	assert stored.sentences[0].glosses[-1].translation == "gloss:baz."
-
-
-def test_generated_story_stores_audio_for_every_sentence(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = Settings(
-		db_path=str(tmp_path / "tutor.db"),
-		ai_url="http://127.0.0.1:1234/v1",
-		ai_key="test-key",
-		voice="emma",
-	)
-	story = StoryPayload(
-		title="Dos frases",
-		target_lang="es",
-		native_lang="en",
-		sentences=[
-			SentencePayload(text="El zorro corre.", glosses=[]),
-			SentencePayload(text="Hola mundo.", glosses=[]),
-		],
-	)
-	calls: list[tuple[str, str, str]] = []
-
-	def fake_synthesize(text: str, lang: str, voice: str) -> bytes:
-		calls.append((text, lang, voice))
-		return f"audio:{text}".encode()
-
-	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
-		return story
-
-	monkeypatch.setattr(audio, "synthesize_sentence", fake_synthesize)
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	with TestClient(create_app(settings)) as client:
-		client.post("/api/story/regenerate", json={})
-		poll_title(client, "Dos frases")
-
-	database = Database(Path(settings.db_path))
-	try:
-		story_id = database.list_stories()[0].id
-		assert database.get_audio(story_id, 0) == b"audio:El zorro corre."
-		assert database.get_audio(story_id, 1) == b"audio:Hola mundo."
-	finally:
-		database.close()
-	assert calls == [
-		("El zorro corre.", "es", "emma"),
-		("Hola mundo.", "es", "emma"),
-	]
-
-
-def test_audio_failures_are_logged_and_skipped_without_failing_the_story(
-	tmp_path: Path,
+def test_story_generator_starts_only_on_explicit_request_and_tracks_statuses(
+	settings: Settings,
 	monkeypatch: pytest.MonkeyPatch,
-	caplog: pytest.LogCaptureFixture,
 ) -> None:
-	settings = make_settings(tmp_path)
-	story = StoryPayload(
-		title="Fallos",
-		target_lang="es",
-		native_lang="en",
-		sentences=[
-			SentencePayload(text="Sin audio.", glosses=[]),
-			SentencePayload(text="Excepcion.", glosses=[]),
-			SentencePayload(text="Con audio.", glosses=[]),
-		],
-	)
-
-	def flaky_synthesize(text: str, _lang: str, _voice: str) -> bytes | None:
-		if text == "Sin audio.":
-			return None
-		if text == "Excepcion.":
-			raise RuntimeError("tts crashed")
-		return b"audio:ok"
-
-	def fake_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
-		return story
-
-	monkeypatch.setattr(audio, "synthesize_sentence", flaky_synthesize)
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	with caplog.at_level(logging.ERROR, logger="backend.web.service"):
-		with TestClient(create_app(settings)) as client:
-			client.post("/api/story/regenerate", json={})
-			payload = poll_title(client, "Fallos")
-
-	assert payload["state"] == "ready"
-	database = Database(Path(settings.db_path))
-	try:
-		story_id = database.list_stories()[0].id
-		assert database.get_audio(story_id, 0) is None
-		assert database.get_audio(story_id, 1) is None
-		assert database.get_audio(story_id, 2) == b"audio:ok"
-	finally:
-		database.close()
-	assert caplog.text.count("Sentence audio synthesis failed") == 2
-
-
-def test_generation_error_reports_error_state(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = make_settings(tmp_path)
-
-	def failing_generate(_settings: Settings, topic: str | None = None) -> StoryPayload:
-		raise RuntimeError("boom")
-
-	monkeypatch.setattr(chains, "generate_story", failing_generate)
-	with TestClient(create_app(settings)) as client:
-		client.post("/api/story/regenerate", json={})
-		payload = poll_state(client, "error")
-
-	assert payload["story"] is None
-
-
-def test_save_failure_reports_error_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	settings = make_settings(tmp_path)
-	calls: list[Settings] = []
-
-	def fake_generate(generation_settings: Settings, topic: str | None = None) -> StoryPayload:
-		calls.append(generation_settings)
-		return make_story()
-
-	def failing_save(_database: Database, _story: StoryPayload) -> None:
-		raise sqlite3.OperationalError("disk I/O error")
-
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	monkeypatch.setattr(Database, "save_story", failing_save)
-	with TestClient(create_app(settings)) as client:
-		client.post("/api/story/regenerate", json={})
-		payload = poll_state(client, "error")
-		client.get("/api/story")
-
-	assert payload["story"] is None
-	assert len(calls) == 1
-
-
-def test_ready_without_story_does_not_restart_generation(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = make_settings(tmp_path)
-	calls: list[Settings] = []
-
-	def fake_generate(generation_settings: Settings, topic: str | None = None) -> StoryPayload:
-		calls.append(generation_settings)
-		return make_story()
-
-	monkeypatch.setattr(chains, "generate_story", fake_generate)
-	generator = StoryGenerator(settings)
-	app = FastAPI()
-	app.include_router(create_api_router(settings, generator))
-	client = TestClient(app)
-
-	generator.start()
-	deadline = time.monotonic() + 5
-	while generator.status != "ready" and time.monotonic() < deadline:
-		time.sleep(0.01)
-	assert generator.status == "ready"
-	database = Database(Path(settings.db_path))
-	try:
-		for summary in database.list_stories():
-			database.delete_story(summary.id)
-	finally:
-		database.close()
-
-	client.get("/api/story")
-	client.get("/api/story")
-
-	assert generator.status == "ready"
-	assert len(calls) == 1
-
-
-def test_concurrent_regeneration_calls_generate_once(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-	settings = make_settings(tmp_path)
-	seed_story(settings, make_story("Viejo"))
 	started = threading.Event()
 	release = threading.Event()
-	calls: list[Settings] = []
+	generate_calls = 0
 
-	def slow_generate(generation_settings: Settings, topic: str | None = None) -> StoryPayload:
-		calls.append(generation_settings)
+	def fake_generate(_settings: Settings, _topic: str | None) -> StoryPayload:
+		nonlocal generate_calls
+		generate_calls += 1
 		started.set()
-		assert release.wait(timeout=5)
-		return make_story("Nuevo")
+		assert release.wait(2.0)
+		return StoryPayload(
+			title="Cuento",
+			target_lang="es",
+			native_lang="en",
+			sentences=[SentencePayload(text="Hola.", glosses=[])],
+		)
 
-	monkeypatch.setattr(chains, "generate_story", slow_generate)
-	with TestClient(create_app(settings)) as client:
-		first = client.post("/api/story/regenerate", json={})
-		assert first.json()["state"] == "generating"
-		assert started.wait(timeout=5)
-		second = client.post("/api/story/regenerate", json={})
-		assert second.status_code == 409
-		assert len(calls) == 1
-		release.set()
-		poll_title(client, "Nuevo")
+	def fake_gloss(_settings: Settings, story: StoryPayload) -> StoryDraft:
+		return StoryDraft(
+			title=story.title,
+			target_lang=story.target_lang,
+			native_lang=story.native_lang,
+			sentences=[
+				SentenceDraft(
+					text="Hola.",
+					words=[WordDraft(surface="Hola.", normalized="hola", gloss=None)],
+				)
+			],
+		)
 
-	assert len(calls) == 1
+	def fake_audio(_text: str, _lang: str, _voice: str) -> bytes:
+		return b"ogg-bytes"
+
+	monkeypatch.setattr(service.chains, "generate_story", fake_generate)
+	monkeypatch.setattr(service, "gloss_story", fake_gloss)
+	monkeypatch.setattr(service.audio, "synthesize_sentence", fake_audio)
+	generator = StoryGenerator(SettingsStore(settings))
+	assert generator.status == "idle"
+	assert generate_calls == 0
+
+	assert generator.start("un tema") is True
+	assert started.wait(2.0)
+	assert generator.status == "running"
+	assert generator.start("otro tema") is False
+	release.set()
+	assert _wait_for_finish(generator) == "ready"
+	assert generator.status == "ready"
+	assert generate_calls == 1
+	with Database(Path(settings.db_path)) as database:
+		story = database.latest_story("es", "en")
+	assert story is not None
+	assert story.title == "Cuento"
+
+
+def test_story_generator_transitions_to_error_and_can_restart(
+	settings: Settings,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	attempts = 0
+
+	def fake_generate(_settings: Settings, _topic: str | None) -> StoryPayload:
+		nonlocal attempts
+		attempts += 1
+		if attempts == 1:
+			raise RuntimeError("model unavailable")
+		return StoryPayload(
+			title="Recovered",
+			target_lang="es",
+			native_lang="en",
+			sentences=[],
+		)
+
+	def fake_gloss(_settings: Settings, story: StoryPayload) -> StoryDraft:
+		return StoryDraft(
+			title=story.title,
+			target_lang=story.target_lang,
+			native_lang=story.native_lang,
+			sentences=[],
+		)
+
+	monkeypatch.setattr(service.chains, "generate_story", fake_generate)
+	monkeypatch.setattr(service, "gloss_story", fake_gloss)
+	generator = StoryGenerator(SettingsStore(settings))
+	assert generator.start() is True
+	assert _wait_for_finish(generator) == "error"
+	assert generator.status == "error"
+	assert generator.start() is True
+	assert _wait_for_finish(generator) == "ready"
+	assert attempts == 2
+
+
+def test_background_glossing_reuses_in_run_cache_for_normalized_tokens(
+	settings: Settings,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	lookup_calls: list[tuple[str, str]] = []
+
+	def fake_lookup(
+		_settings: Settings,
+		_database: Database,
+		sentence: str,
+		token: str,
+	) -> WordGloss:
+		lookup_calls.append((sentence, token))
+		return WordGloss(
+			surface=token,
+			lemma="hola",
+			translation="hello",
+			pos="INTJ",
+			pronunciation="OH-lah",
+		)
+
+	def fake_audio(_text: str, _lang: str, _voice: str) -> bytes:
+		return b"ogg-bytes"
+
+	monkeypatch.setattr(service.chains, "lookup_gloss", fake_lookup)
+	monkeypatch.setattr(service.audio, "synthesize_sentence", fake_audio)
+	story = StoryPayload(
+		title="Saludo",
+		target_lang="es",
+		native_lang="en",
+		sentences=[SentencePayload(text="Hola, hola.", glosses=[])],
+	)
+	generator = StoryGenerator(SettingsStore(settings))
+	assert generator.start_glossing(story) is True
+	assert _wait_for_finish(generator) == "ready"
+	assert lookup_calls == [("Hola, hola.", "Hola,")]
+	with Database(Path(settings.db_path)) as database:
+		saved = database.latest_story("es", "en")
+	assert saved is not None
+	assert len(saved.sentences) == 1
+	words = saved.sentences[0].words
+	assert [word.surface for word in words] == ["Hola,", "hola."]
+	assert all(word.gloss is not None for word in words)
+	assert words[0].gloss is not None
+	assert words[0].gloss.pronunciation == "OH-lah"
+
+
+def test_background_glossing_synthesizes_audio_sequentially_and_skips_failures(
+	settings: Settings,
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	calls: list[tuple[str, str, str]] = []
+	in_flight = 0
+	max_in_flight = 0
+
+	def fake_gloss(_settings: Settings, story: StoryPayload) -> StoryDraft:
+		return StoryDraft(
+			title=story.title,
+			target_lang=story.target_lang,
+			native_lang=story.native_lang,
+			sentences=[SentenceDraft(text=sentence.text, words=[]) for sentence in story.sentences],
+		)
+
+	def fake_audio(text: str, lang: str, voice: str) -> bytes | None:
+		nonlocal in_flight, max_in_flight
+		in_flight += 1
+		max_in_flight = max(max_in_flight, in_flight)
+		try:
+			calls.append((text, lang, voice))
+			if text == "Dos.":
+				raise RuntimeError("tts failed")
+			return f"ogg:{text}".encode()
+		finally:
+			in_flight -= 1
+
+	monkeypatch.setattr(service, "gloss_story", fake_gloss)
+	monkeypatch.setattr(service.audio, "synthesize_sentence", fake_audio)
+	story = StoryPayload(
+		title="Tres frases",
+		target_lang="es",
+		native_lang="en",
+		sentences=[
+			SentencePayload(text="Uno.", glosses=[]),
+			SentencePayload(text="Dos.", glosses=[]),
+			SentencePayload(text="Tres.", glosses=[]),
+		],
+	)
+	generator = StoryGenerator(SettingsStore(settings))
+	assert generator.start_glossing(story) is True
+	assert _wait_for_finish(generator) == "ready"
+	assert calls == [
+		("Uno.", "es", "default"),
+		("Dos.", "es", "default"),
+		("Tres.", "es", "default"),
+	]
+	assert max_in_flight == 1
+	with Database(Path(settings.db_path)) as database:
+		saved = database.latest_story("es", "en")
+		assert saved is not None
+		ids = [sentence.id for sentence in saved.sentences]
+		assert len(ids) == 3
+		assert database.get_audio(ids[0]) == b"ogg:Uno."
+		assert database.get_audio(ids[1]) is None
+		assert database.has_audio(ids[1]) is False
+		assert database.get_audio(ids[2]) == b"ogg:Tres."
+		assert database.get_audio(ids[2]) == b"ogg:Tres."
+
+
+def test_stored_audio_is_reused_and_replaced(database: Database) -> None:
+	draft = StoryDraft(
+		title="Audio",
+		target_lang="es",
+		native_lang="en",
+		sentences=[SentenceDraft(text="Hola.", words=[])],
+	)
+	saved = database.save_story(draft)
+	sentence_id = saved.sentence_ids[0]
+	database.put_audio(sentence_id, b"ogg-first")
+	assert database.get_audio(sentence_id) == b"ogg-first"
+	database.put_audio(sentence_id, b"ogg-second")
+	assert database.get_audio(sentence_id) == b"ogg-second"
